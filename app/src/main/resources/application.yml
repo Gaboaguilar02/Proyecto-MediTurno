@@ -1,0 +1,54 @@
+server:
+  port: 8080
+  forward-headers-strategy: native   # respeta X-Forwarded-* enviados por Nginx
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+
+spring:
+  application:
+    name: mediturno
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/mediturno}
+    username: ${DB_USER:mediturno}
+    password: ${DB_PASSWORD:mediturno}
+    hikari:
+      maximum-pool-size: ${DB_POOL:15}
+      connection-timeout: 3000        # si PostgreSQL cae, se responde en ~3 s en lugar de colgarse
+      validation-timeout: 2000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none                  # el esquema lo administra Flyway
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  thymeleaf:
+    cache: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+mediturno:
+  instancia: ${INSTANCIA:local}
+  jwt:
+    secreto: ${JWT_SECRET:cambie-este-secreto-de-desarrollo-de-32-caracteres-o-mas}
+    vigencia-minutos: 120
+  seguridad:
+    max-intentos: 5
+    minutos-bloqueo: 5
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [${INSTANCIA:local}] %logger{20} - %msg%n"

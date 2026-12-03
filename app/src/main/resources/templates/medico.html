@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head th:replace="~{fragmentos :: cabecera('Agenda médica')}"></head>
+<body data-pagina="medico">
+<header th:replace="~{fragmentos :: barra}"></header>
+<main class="contenedor">
+    <section class="tarjeta">
+        <div class="fila-titulo">
+            <h2>Mi agenda · <span id="titulo-dia" class="capital"></span></h2>
+            <div class="controles">
+                <button class="btn btn-sec btn-peq" id="dia-anterior" type="button">‹ Anterior</button>
+                <button class="btn btn-sec btn-peq" id="dia-hoy" type="button">Hoy</button>
+                <button class="btn btn-sec btn-peq" id="dia-siguiente" type="button">Siguiente ›</button>
+                <input type="date" id="fecha-agenda">
+            </div>
+        </div>
+        <div class="resumen" id="resumen-agenda"></div>
+        <table class="tabla">
+            <thead><tr><th>Horario</th><th>Estado</th><th>Paciente</th><th>Teléfono</th><th>Motivo</th><th></th></tr></thead>
+            <tbody id="tabla-agenda"></tbody>
+        </table>
+    </section>
+
+    <section class="tarjeta">
+        <h2>Publicar nuevos turnos</h2>
+        <p class="tenue small">Si el rango se cruza con turnos ya publicados, PostgreSQL rechaza todo el lote.</p>
+        <form id="form-turnos" class="form-en-linea">
+            <label>Fecha <input type="date" name="fecha" required></label>
+            <label>Desde <input type="time" name="desde" value="18:00" required></label>
+            <label>Hasta <input type="time" name="hasta" value="20:00" required></label>
+            <label>Duración (min) <input type="number" name="duracionMinutos" value="30" min="10" max="120" required></label>
+            <button class="btn" type="submit">Publicar</button>
+        </form>
+    </section>
+</main>
+<footer th:replace="~{fragmentos :: pie}"></footer>
+<div th:replace="~{fragmentos :: avisos}"></div>
+</body>
+</html>

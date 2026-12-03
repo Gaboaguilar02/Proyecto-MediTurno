@@ -1,0 +1,784 @@
+{
+  "resultados": [
+    {
+      "escenario": "Balanceo de carga",
+      "criterio": "Solicitudes repartidas entre instancias",
+      "esperado": "3 instancias atienden",
+      "obtenido": "3 instancias: {'app3': 30, 'app1': 30, 'app2': 30}",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "HTTP redirige a HTTPS",
+      "esperado": "301 → https://",
+      "obtenido": "301 → https://nginx:8443/login",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Tráfico cifrado con TLS",
+      "esperado": "TLSv1.2 o TLSv1.3",
+      "obtenido": "TLSv1.3",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Encabezados de seguridad HTTP",
+      "esperado": "HSTS, nosniff, X-Frame, CSP",
+      "obtenido": "todos presentes",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Acceso a API sin token",
+      "esperado": "401",
+      "obtenido": "401",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "JWT adulterado (rol cambiado a MEDICO)",
+      "esperado": "401 (firma inválida)",
+      "obtenido": "401",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Paciente intenta ver agenda médica",
+      "esperado": "403",
+      "obtenido": "403",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Médico intenta reservar como paciente",
+      "esperado": "403",
+      "obtenido": "403",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Paciente intenta abrir el panel de administración",
+      "esperado": "403",
+      "obtenido": "403",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Paciente cancela cita ajena",
+      "esperado": "403",
+      "obtenido": "403",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Registro con contraseña débil",
+      "esperado": "400",
+      "obtenido": "400",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Contraseña guardada con BCrypt",
+      "esperado": "hash $2a$10$…",
+      "obtenido": "$2a$10$QC9xNUhlaoEdS…",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Bloqueo tras 5 intentos fallidos",
+      "esperado": "5×401 y luego 423 aun con la clave correcta",
+      "obtenido": "[401, 401, 401, 401, 401] → 423 (intentos atendidos por ['app1', 'app2', 'app3'])",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Bitácora registra el ataque de fuerza bruta",
+      "esperado": "fallidos + bloqueo + rechazo",
+      "obtenido": "CUENTA_BLOQUEADA:1, LOGIN_FALLIDO:5, LOGIN_RECHAZADO:1",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Mismo JWT aceptado por todas las instancias",
+      "esperado": "200 en app1, app2 y app3",
+      "obtenido": "[200] en ['app1', 'app2', 'app3']",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Endpoints internos ocultos por Nginx",
+      "esperado": "404",
+      "obtenido": "404",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Seguridad",
+      "criterio": "Inyección SQL en login",
+      "esperado": "rechazada (400/401)",
+      "obtenido": "400",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Reserva simultánea",
+      "criterio": "Confirmaciones enviadas",
+      "esperado": "1",
+      "obtenido": "1",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Reserva simultánea",
+      "criterio": "Avisos de turno ocupado (409)",
+      "esperado": 99,
+      "obtenido": "99",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Reserva simultánea",
+      "criterio": "Citas registradas en PostgreSQL",
+      "esperado": "1",
+      "obtenido": "1",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Reserva simultánea",
+      "criterio": "Porcentaje de citas duplicadas (PCD)",
+      "esperado": "0 %",
+      "obtenido": "0 %",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Reserva simultánea",
+      "criterio": "Soporta 100 solicitudes simultáneas",
+      "esperado": "0 errores de servidor",
+      "obtenido": "0 errores; prom 238 ms, máx 338 ms",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Superposición",
+      "criterio": "Médico publica turnos superpuestos",
+      "esperado": "409",
+      "obtenido": "409 TURNOS_SUPERPUESTOS",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Superposición",
+      "criterio": "INSERT directo de cita superpuesta (sin pasar por la app)",
+      "esperado": "rechazado por la BD",
+      "obtenido": "rechazado: citas_sin_superposicion_medico",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Superposición",
+      "criterio": "Paciente con dos citas a la misma hora",
+      "esperado": "201 y luego 409",
+      "obtenido": "201 y 409 PACIENTE_OCUPADO",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Superposición",
+      "criterio": "Citas superpuestas para un mismo médico (BD)",
+      "esperado": "0",
+      "obtenido": "0",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Reprogramación",
+      "criterio": "Reprogramar a un turno ocupado",
+      "esperado": "409 y la cita original sigue CONFIRMADA",
+      "obtenido": "409 TURNO_OCUPADO · original CONFIRMADA",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Reprogramación",
+      "criterio": "Reprogramar a un turno libre",
+      "esperado": "200 · original CANCELADA · nueva CONFIRMADA enlazada",
+      "obtenido": "200 · CANCELADA|CONFIRMADA|13",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Reprogramación",
+      "criterio": "Reservar un turno bloqueado por el médico",
+      "esperado": "409 TURNO_BLOQUEADO",
+      "obtenido": "bloqueo 200 → reserva 409 TURNO_BLOQUEADO",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Alta demanda",
+      "criterio": "Reservas confirmadas",
+      "esperado": "50",
+      "obtenido": "50",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Alta demanda",
+      "criterio": "Consistencia: confirmadas = registradas en BD",
+      "esperado": "100 %",
+      "obtenido": "50/50 (100 %)",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Alta demanda",
+      "criterio": "Turnos con más de una cita confirmada (BD)",
+      "esperado": "0",
+      "obtenido": "0",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Alta demanda",
+      "criterio": "Turnos reservados que siguen apareciendo libres",
+      "esperado": "0",
+      "obtenido": "0",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Alta demanda",
+      "criterio": "Tiempo de respuesta promedio",
+      "esperado": "< 2000 ms",
+      "obtenido": "161 ms (p95 286 ms)",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Alta demanda",
+      "criterio": "Errores de servidor",
+      "esperado": "0",
+      "obtenido": "0",
+      "cumple": true,
+      "detalle": "200 solicitudes en 0.9 s (232 req/s)"
+    },
+    {
+      "escenario": "Cancelación",
+      "criterio": "Turno ocupado antes de cancelar",
+      "esperado": "no visible",
+      "obtenido": "no visible",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Cancelación",
+      "criterio": "Tiempo hasta que el horario aparece libre",
+      "esperado": "< 5 s",
+      "obtenido": "71 ms (cancelación atendida por app2)",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Cancelación",
+      "criterio": "Aviso a la lista de espera",
+      "esperado": "< 5 s",
+      "obtenido": "93 ms",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Cancelación",
+      "criterio": "El paciente avisado reserva el horario liberado",
+      "esperado": "201",
+      "obtenido": "201",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Fallo de instancia",
+      "criterio": "Disponibilidad durante la prueba",
+      "esperado": "≥ 99,5 %",
+      "obtenido": "100.00 % (2529/2529)",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Fallo de instancia",
+      "criterio": "Instancias que atendieron con app2 caída",
+      "esperado": "solo app1 y app3",
+      "obtenido": "['app1', 'app3']",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Fallo de instancia",
+      "criterio": "Monitor detecta la caída por latidos",
+      "esperado": "app2 SIN_RESPUESTA, app1/app3 ACTIVA",
+      "obtenido": "{'app1': 'ACTIVA', 'app2': 'SIN_RESPUESTA', 'app3': 'ACTIVA'}",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Fallo de instancia",
+      "criterio": "app2 se reincorpora al balanceo",
+      "esperado": "sí",
+      "obtenido": "sí, 22.6 s después de arrancarla (MTTR)",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Fallo de instancia",
+      "criterio": "MTTF observado (ventana de prueba, 3 instancias)",
+      "esperado": "se determina",
+      "obtenido": "121 s-instancia / 1 fallo = 121 s",
+      "cumple": true,
+      "detalle": "Fallo inyectado intencionalmente; en producción se mide con el historial de operación."
+    },
+    {
+      "escenario": "Fallo de BD",
+      "criterio": "Aviso al paciente con la BD caída",
+      "esperado": "503 BD_NO_DISPONIBLE",
+      "obtenido": "503 BD_NO_DISPONIBLE en 3012 ms",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Fallo de BD",
+      "criterio": "Las instancias siguen respondiendo",
+      "esperado": "200 en /api/info",
+      "obtenido": "200",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Fallo de BD",
+      "criterio": "Registros parciales del intento fallido",
+      "esperado": "0",
+      "obtenido": "0",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Fallo de BD",
+      "criterio": "Reserva exitosa tras recuperar la BD",
+      "esperado": "201",
+      "obtenido": "201 (servicio restablecido en 6.0 s)",
+      "cumple": true,
+      "detalle": ""
+    },
+    {
+      "escenario": "Recursos",
+      "criterio": "Memoria total del sistema",
+      "esperado": "dentro de la capacidad local",
+      "obtenido": "1182 MB; BD 9703 kB",
+      "cumple": true,
+      "detalle": ""
+    }
+  ],
+  "metricas": {
+    "balanceo": {
+      "app3": 30,
+      "app1": 30,
+      "app2": 30
+    },
+    "concurrencia": {
+      "n": 100,
+      "confirmadas": 1,
+      "rechazadas": 99,
+      "otros": 0,
+      "por_instancia": {
+        "app3": 33,
+        "app1": 33,
+        "app2": 34
+      },
+      "en_bd": 1,
+      "prom_ms": 238.07522543000232,
+      "p95_ms": 322.1138159999555,
+      "max_ms": 337.93965699987893
+    },
+    "alta_demanda": {
+      "solicitudes": 200,
+      "segundos": 0.8606425599998602,
+      "rps": 232.38451047555967,
+      "prom_ms": 161.4115065950125,
+      "p95_ms": 286.1766829998942,
+      "max_ms": 409.6689509999578,
+      "citas": 50
+    },
+    "cancelacion_seg": 0.07093230400005268,
+    "fallo_instancia": {
+      "total": 2529,
+      "ok": 2529,
+      "disponibilidad": 100.0,
+      "t_caida": 8.012293577194214,
+      "t_vuelta": 22.47454023361206,
+      "t_recuperada": 45.10384273529053,
+      "serie": {
+        "0": {
+          "ok": 55,
+          "error": 0,
+          "app1": 18,
+          "app2": 18,
+          "app3": 19
+        },
+        "1": {
+          "ok": 57,
+          "error": 0,
+          "app1": 19,
+          "app2": 20,
+          "app3": 18
+        },
+        "2": {
+          "ok": 56,
+          "error": 0,
+          "app1": 19,
+          "app2": 18,
+          "app3": 19
+        },
+        "3": {
+          "ok": 56,
+          "error": 0,
+          "app1": 18,
+          "app2": 19,
+          "app3": 19
+        },
+        "4": {
+          "ok": 56,
+          "error": 0,
+          "app1": 19,
+          "app2": 19,
+          "app3": 18
+        },
+        "5": {
+          "ok": 56,
+          "error": 0,
+          "app1": 19,
+          "app2": 18,
+          "app3": 19
+        },
+        "6": {
+          "ok": 57,
+          "error": 0,
+          "app1": 19,
+          "app2": 19,
+          "app3": 19
+        },
+        "7": {
+          "ok": 56,
+          "error": 0,
+          "app1": 18,
+          "app2": 19,
+          "app3": 19
+        },
+        "8": {
+          "ok": 56,
+          "error": 0,
+          "app1": 27,
+          "app2": 0,
+          "app3": 29
+        },
+        "9": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "10": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "11": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "12": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "13": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "14": {
+          "ok": 57,
+          "error": 0,
+          "app1": 29,
+          "app2": 0,
+          "app3": 28
+        },
+        "15": {
+          "ok": 59,
+          "error": 0,
+          "app1": 29,
+          "app2": 0,
+          "app3": 30
+        },
+        "16": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "17": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "18": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "19": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "20": {
+          "ok": 60,
+          "error": 0,
+          "app1": 30,
+          "app2": 0,
+          "app3": 30
+        },
+        "21": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "22": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "23": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "24": {
+          "ok": 52,
+          "error": 0,
+          "app1": 26,
+          "app2": 0,
+          "app3": 26
+        },
+        "25": {
+          "ok": 56,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 28
+        },
+        "26": {
+          "ok": 57,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 29
+        },
+        "27": {
+          "ok": 57,
+          "error": 0,
+          "app1": 29,
+          "app2": 0,
+          "app3": 28
+        },
+        "28": {
+          "ok": 57,
+          "error": 0,
+          "app1": 28,
+          "app2": 0,
+          "app3": 29
+        },
+        "29": {
+          "ok": 58,
+          "error": 0,
+          "app1": 29,
+          "app2": 0,
+          "app3": 29
+        },
+        "30": {
+          "ok": 57,
+          "error": 0,
+          "app1": 29,
+          "app2": 0,
+          "app3": 28
+        },
+        "31": {
+          "ok": 58,
+          "error": 0,
+          "app1": 29,
+          "app2": 0,
+          "app3": 29
+        },
+        "32": {
+          "ok": 47,
+          "error": 0,
+          "app1": 17,
+          "app2": 12,
+          "app3": 18
+        },
+        "33": {
+          "ok": 53,
+          "error": 0,
+          "app1": 18,
+          "app2": 17,
+          "app3": 18
+        },
+        "34": {
+          "ok": 56,
+          "error": 0,
+          "app1": 18,
+          "app2": 19,
+          "app3": 19
+        },
+        "35": {
+          "ok": 57,
+          "error": 0,
+          "app1": 20,
+          "app2": 19,
+          "app3": 18
+        },
+        "36": {
+          "ok": 56,
+          "error": 0,
+          "app1": 19,
+          "app2": 18,
+          "app3": 19
+        },
+        "37": {
+          "ok": 56,
+          "error": 0,
+          "app1": 18,
+          "app2": 19,
+          "app3": 19
+        },
+        "38": {
+          "ok": 58,
+          "error": 0,
+          "app1": 19,
+          "app2": 20,
+          "app3": 19
+        },
+        "39": {
+          "ok": 57,
+          "error": 0,
+          "app1": 19,
+          "app2": 19,
+          "app3": 19
+        },
+        "40": {
+          "ok": 58,
+          "error": 0,
+          "app1": 20,
+          "app2": 19,
+          "app3": 19
+        },
+        "41": {
+          "ok": 58,
+          "error": 0,
+          "app1": 19,
+          "app2": 19,
+          "app3": 20
+        },
+        "42": {
+          "ok": 56,
+          "error": 0,
+          "app1": 19,
+          "app2": 19,
+          "app3": 18
+        },
+        "43": {
+          "ok": 56,
+          "error": 0,
+          "app1": 18,
+          "app2": 19,
+          "app3": 19
+        },
+        "44": {
+          "ok": 56,
+          "error": 0,
+          "app1": 19,
+          "app2": 18,
+          "app3": 19
+        }
+      },
+      "fallidas": []
+    },
+    "recursos": {
+      "contenedores": {
+        "app1": {
+          "cpu": 0.3,
+          "mem_mb": 368.9,
+          "limite_mb": 512
+        },
+        "app2": {
+          "cpu": 0.3,
+          "mem_mb": 340.0,
+          "limite_mb": 512
+        },
+        "app3": {
+          "cpu": 15.8,
+          "mem_mb": 355.4,
+          "limite_mb": 512
+        },
+        "postgres": {
+          "cpu": 0.1,
+          "mem_mb": 89.7,
+          "limite_mb": 15642
+        },
+        "nginx": {
+          "cpu": 0.0,
+          "mem_mb": 27.5,
+          "limite_mb": 15642
+        }
+      },
+      "tam_bd": "9703 kB"
+    }
+  }
+}

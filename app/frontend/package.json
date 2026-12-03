@@ -1,0 +1,13 @@
+{
+  "name": "mediturno-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Frontend TypeScript de MediTurno (se compila a src/main/resources/static/js)",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

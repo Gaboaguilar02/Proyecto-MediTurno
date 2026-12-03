@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head th:replace="~{fragmentos :: cabecera('Mis citas')}"></head>
+<body data-pagina="paciente">
+<header th:replace="~{fragmentos :: barra}"></header>
+<main class="contenedor">
+    <div id="banner-reprogramar" class="banner oculto">
+        <span id="texto-reprogramar"></span>
+        <button class="btn btn-sec btn-peq" id="btn-cancelar-reprogramar" type="button">Cancelar reprogramación</button>
+    </div>
+
+    <section class="tarjeta">
+        <h2>1. Elija un médico</h2>
+        <div id="lista-medicos" class="grid-medicos"><p class="tenue">Cargando médicos…</p></div>
+    </section>
+
+    <section class="tarjeta oculto" id="seccion-turnos">
+        <div class="fila-titulo">
+            <h2>2. Turnos disponibles · <span id="medico-elegido"></span></h2>
+            <div class="controles">
+                <label class="en-linea">Fecha <input type="date" id="filtro-fecha"></label>
+                <button class="btn btn-sec btn-peq" id="btn-limpiar-fecha" type="button">Todas</button>
+                <button class="btn btn-sec btn-peq" id="btn-espera" type="button" disabled
+                        title="Elija una fecha">Avisarme si se libera un turno</button>
+            </div>
+        </div>
+        <p class="tenue small"><span class="punto verde"></span> Agenda en vivo · <span id="actualizado"></span></p>
+        <div id="lista-turnos" class="grid-turnos"></div>
+    </section>
+
+    <section class="tarjeta">
+        <div class="fila-titulo">
+            <h2>Mis citas</h2>
+            <button class="btn btn-sec btn-peq" id="btn-refrescar" type="button">Actualizar</button>
+        </div>
+        <table class="tabla">
+            <thead><tr><th>Fecha y hora</th><th>Médico</th><th>Estado</th><th>Motivo</th><th>Registrada por</th><th></th></tr></thead>
+            <tbody id="tabla-citas"><tr><td colspan="6" class="tenue">Cargando…</td></tr></tbody>
+        </table>
+    </section>
+
+    <section class="tarjeta oculto" id="seccion-espera">
+        <h2>Mis listas de espera</h2>
+        <ul id="lista-espera" class="lista-simple"></ul>
+    </section>
+</main>
+
+<dialog id="dialogo-reserva" class="dialogo">
+    <form method="dialog" id="form-reserva">
+        <h3 id="titulo-dialogo">Confirmar reserva</h3>
+        <p id="detalle-reserva"></p>
+        <label id="campo-motivo">Motivo de la consulta (opcional) <input name="motivo" maxlength="255"></label>
+        <div class="acciones">
+            <button class="btn btn-sec" value="cancelar" type="submit">Volver</button>
+            <button class="btn" value="confirmar" type="submit" id="btn-confirmar">Reservar cita</button>
+        </div>
+    </form>
+</dialog>
+
+<footer th:replace="~{fragmentos :: pie}"></footer>
+<div th:replace="~{fragmentos :: avisos}"></div>
+</body>
+</html>

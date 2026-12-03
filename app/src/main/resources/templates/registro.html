@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head th:replace="~{fragmentos :: cabecera('Registro')}"></head>
+<body data-pagina="registro">
+<header th:replace="~{fragmentos :: barra}"></header>
+<main class="centro">
+    <section class="tarjeta tarjeta-auth">
+        <h1>Crear cuenta de paciente</h1>
+        <form id="form-registro" novalidate>
+            <label>Nombre completo <input name="nombre" required minlength="3"></label>
+            <label>Correo electrónico <input type="email" name="email" required autocomplete="username"></label>
+            <label>Teléfono (opcional) <input name="telefono" inputmode="tel"></label>
+            <label>Contraseña <input type="password" name="password" required minlength="8" autocomplete="new-password">
+                <small class="tenue">Mínimo 8 caracteres, con letras y números.</small>
+            </label>
+            <button class="btn" type="submit">Registrarme</button>
+        </form>
+        <p class="mensaje-error" id="error-registro"></p>
+        <p>¿Ya tiene cuenta? <a th:href="@{/login}">Inicie sesión</a></p>
+    </section>
+</main>
+<footer th:replace="~{fragmentos :: pie}"></footer>
+<div th:replace="~{fragmentos :: avisos}"></div>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head th:replace="~{fragmentos :: cabecera('Iniciar sesión')}"></head>
+<body data-pagina="login">
+<header th:replace="~{fragmentos :: barra}"></header>
+<main class="centro">
+    <section class="tarjeta tarjeta-auth">
+        <h1>Iniciar sesión</h1>
+        <p class="tenue">Gestión de citas médicas para consultorios privados.</p>
+        <form id="form-login" novalidate>
+            <label>Correo electrónico
+                <input type="email" name="email" autocomplete="username" required value="juan.perez@mediturno.test">
+            </label>
+            <label>Contraseña
+                <input type="password" name="password" autocomplete="current-password" required>
+            </label>
+            <button class="btn" type="submit">Ingresar</button>
+        </form>
+        <p class="mensaje-error" id="error-login"></p>
+        <p>¿No tiene cuenta? <a th:href="@{/registro}">Regístrese como paciente</a></p>
+        <details class="demo" open>
+            <summary>Cuentas de demostración (clic para usar)</summary>
+            <p>Contraseña de todas: <code>MediTurno2026!</code></p>
+            <ul>
+                <li><a href="#" data-cuenta="juan.perez@mediturno.test">Paciente · juan.perez@mediturno.test</a></li>
+                <li><a href="#" data-cuenta="maria.lopez@mediturno.test">Paciente · maria.lopez@mediturno.test</a></li>
+                <li><a href="#" data-cuenta="ana.morales@mediturno.test">Médico · ana.morales@mediturno.test</a></li>
+                <li><a href="#" data-cuenta="carlos.vega@mediturno.test">Médico · carlos.vega@mediturno.test</a></li>
+                <li><a href="#" data-cuenta="admin@mediturno.test">Administración · admin@mediturno.test</a></li>
+            </ul>
+        </details>
+    </section>
+</main>
+<footer th:replace="~{fragmentos :: pie}"></footer>
+<div th:replace="~{fragmentos :: avisos}"></div>
+</body>
+</html>

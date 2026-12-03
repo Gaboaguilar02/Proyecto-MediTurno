@@ -1,0 +1,101 @@
+# =====================================================================
+# MediTurno - Despliegue on-premise con Docker Compose
+#   nginx (HTTPS, balanceo)  ->  app1 | app2 | app3 (Spring Boot)  ->  postgres
+# Levantar:   docker compose up -d --build
+# Validar:    docker compose --profile pruebas run --rm validador
+# =====================================================================
+name: mediturno
+
+x-app: &app
+  build: ./app
+  image: mediturno-app:1.0
+  env_file: ./config/app.env
+  depends_on:
+    postgres:
+      condition: service_healthy
+  restart: unless-stopped
+  networks: [interna]
+  healthcheck:
+    test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8080' || exit 1"]
+    interval: 5s
+    timeout: 3s
+    retries: 30
+    start_period: 20s
+  deploy:
+    resources:
+      limits:
+        memory: 512m
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mediturno-postgres
+    environment:
+      POSTGRES_DB: mediturno
+      POSTGRES_USER: mediturno
+      POSTGRES_PASSWORD: MtDb_2026_seguro
+      TZ: America/Guayaquil
+    command: ["postgres", "-c", "timezone=America/Guayaquil", "-c", "max_connections=100"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mediturno -d mediturno"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks: [interna]
+    # Sin "ports": la base de datos NO se expone fuera de la red interna.
+
+  app1:
+    <<: *app
+    container_name: mediturno-app1
+    environment: { INSTANCIA: app1 }
+  app2:
+    <<: *app
+    container_name: mediturno-app2
+    environment: { INSTANCIA: app2 }
+  app3:
+    <<: *app
+    container_name: mediturno-app3
+    environment: { INSTANCIA: app3 }
+
+  nginx:
+    image: nginx:1.28-alpine
+    container_name: mediturno-nginx
+    ports:
+      - "8080:80"     # HTTP: redirige a HTTPS
+      - "8443:443"    # HTTPS: punto de entrada único
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      app1: { condition: service_started }
+      app2: { condition: service_started }
+      app3: { condition: service_started }
+    restart: unless-stopped
+    networks: [interna]
+
+  # Ejecuta TODAS las pruebas de validación del documento de diseño.
+  # Usa el socket de Docker para detener/arrancar contenedores en los
+  # escenarios de fallo y para consultar PostgreSQL y el consumo de recursos.
+  validador:
+    image: python:3.12-alpine
+    container_name: mediturno-validador
+    profiles: ["pruebas"]
+    working_dir: /validacion
+    command: ["python", "-u", "validar.py"]
+    environment:
+      BASE_URL: https://nginx
+      TZ: America/Guayaquil
+    volumes:
+      - ./validacion:/validacion
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on: [nginx]
+    networks: [interna]
+
+volumes:
+  pgdata:
+
+networks:
+  interna:

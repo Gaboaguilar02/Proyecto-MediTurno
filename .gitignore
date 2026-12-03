@@ -1,0 +1,15 @@
+# Compilación
+app/target/
+target/
+node_modules/
+*.class
+
+# IDE y sistema
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Registros
+*.log

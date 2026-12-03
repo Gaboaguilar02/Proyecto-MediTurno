@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head th:fragment="cabecera(titulo)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${titulo} + ' · MediTurno'">MediTurno</title>
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+    <script type="module" th:src="@{/js/app.js}" defer></script>
+</head>
+<body>
+<header th:fragment="barra" class="barra">
+    <a class="marca" th:href="@{/}"><span class="logo">+</span> MediTurno</a>
+    <div class="barra-derecha">
+        <div class="notif-contenedor">
+            <button id="btn-notif" class="campana oculto" type="button" aria-label="Avisos">
+                Avisos <span id="notif-count" class="contador oculto"></span>
+            </button>
+            <div id="panel-notif" class="panel-notif oculto">
+                <div class="fila-titulo"><h4>Avisos</h4>
+                    <button id="btn-leidas" class="btn btn-sec btn-peq" type="button">Marcar como leídos</button></div>
+                <div id="panel-notif-lista"></div>
+            </div>
+        </div>
+        <span id="usuario-actual" class="usuario"></span>
+        <button id="btn-salir" class="btn btn-sec btn-peq oculto" type="button">Cerrar sesión</button>
+    </div>
+</header>
+<footer th:fragment="pie" class="pie">
+    <span>Página generada por <b class="chip" th:text="${instancia}">app1</b></span>
+    <span>Última respuesta de la API: <b id="ultima-instancia" class="chip">—</b></span>
+    <span class="tenue">Nginx · Spring Boot ×3 · PostgreSQL · HTTPS + JWT</span>
+</footer>
+<div th:fragment="avisos" id="avisos" class="avisos" aria-live="polite"></div>
+</body>
+</html>

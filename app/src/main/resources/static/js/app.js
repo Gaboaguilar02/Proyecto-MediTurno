@@ -144,6 +144,70 @@ function pintar(id, html) {
         el.dataset.html = html;
     }
 }
+function htmlEsqueleto(tipo, n, columnas, etiqueta) {
+    const raya = (c = "") => `<span class="esq-raya${c}"></span>`;
+    const veces = (k, f) => Array.from({ length: k }, (_, i) => f(i)).join("");
+    if (tipo === "tabla")
+        return veces(n, i => `<tr class="esq-fila">${veces(columnas, j => `<td>${i === 0 && j === 0 ? `<span class="sr">Cargando…</span>` : ""}${raya()}</td>`)}</tr>`);
+    if (tipo === "tarjetas")
+        return veces(n, i => `<div class="esq-tarjeta" aria-hidden="${i > 0}">${i === 0 ? `<span class="sr">Cargando…</span>` : ""}
+            <span class="esq-circulo"></span>${raya(" larga")}${raya()}${raya(" corta")}</div>`);
+    return veces(n, i => `<${etiqueta} class="esq-linea" aria-hidden="${i > 0}">${i === 0 ? `<span class="sr">Cargando…</span>` : ""}${raya(" larga")}${raya(" corta")}</${etiqueta}>`);
+}
+/** Pone esqueletos en los contenedores y revela el contenido la primera vez que cambia. */
+function ponerEsqueletos(lista) {
+    const revelar = new MutationObserver(cambios => cambios.forEach(c => {
+        const el = c.target;
+        if (!el.hasAttribute("data-esq") || el.querySelector(".esq-raya"))
+            return;
+        el.removeAttribute("data-esq");
+        el.removeAttribute("aria-busy");
+        el.classList.add("revela");
+        el.addEventListener("animationend", () => el.classList.remove("revela"), { once: true });
+    }));
+    for (const [id, tipo, n] of lista) {
+        const el = document.getElementById(id);
+        if (!el)
+            continue;
+        const columnas = el.closest("table")?.querySelectorAll("thead th").length ?? 1;
+        el.innerHTML = htmlEsqueleto(tipo, n, columnas, /^(UL|OL)$/.test(el.tagName) ? "li" : "div");
+        el.setAttribute("data-esq", "");
+        el.setAttribute("aria-busy", "true");
+        revelar.observe(el, { childList: true });
+    }
+}
+/** Pestaña de la barra que se desliza hasta la sección activa (aria-current). */
+function pestanaDeslizante(nav) {
+    const enlaces = [...nav.querySelectorAll("a")];
+    const pestana = document.createElement("span");
+    pestana.className = "nav-pestana";
+    nav.classList.add("con-pestana");
+    pestana.setAttribute("aria-hidden", "true");
+    nav.prepend(pestana);
+    const activo = () => enlaces.find(a => a.getAttribute("aria-current") === "page") ?? enlaces[0];
+    const mover = (a, animar) => {
+        if (!animar)
+            pestana.style.transition = "none";
+        pestana.style.transform = `translate(${a.offsetLeft}px, ${a.offsetTop}px)`;
+        pestana.style.width = `${a.offsetWidth}px`;
+        pestana.style.height = `${a.offsetHeight}px`;
+        if (!animar) {
+            void pestana.offsetWidth;
+            pestana.style.transition = "";
+        }
+    };
+    const elegir = (a) => {
+        enlaces.forEach(x => x === a ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
+        mover(a, true);
+    };
+    enlaces.forEach(a => a.addEventListener("click", () => elegir(a)));
+    const inicial = enlaces.find(a => a.hash && a.hash === location.hash);
+    if (inicial)
+        enlaces.forEach(x => x === inicial ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
+    requestAnimationFrame(() => mover(activo(), false));
+    document.fonts.ready.then(() => mover(activo(), false));
+    addEventListener("resize", () => mover(activo(), false));
+}
 const mensajeDe = (e) => e instanceof Error ? e.message : String(e);
 function exigirSesion(rol) {
     const u = Sesion.usuario();
@@ -170,6 +234,15 @@ function irSegunRol(u) {
 }
 function datosFormulario(form) {
     return Object.fromEntries(new FormData(form).entries());
+}
+/** Botón del ojo: muestra u oculta la contraseña. */
+function alternarClave(clave, boton) {
+    boton.addEventListener("click", () => {
+        const ver = clave.type === "password";
+        clave.type = ver ? "text" : "password";
+        boton.setAttribute("aria-pressed", String(ver));
+        boton.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
+    });
 }
 /** Ejecuta una tarea periódica solo si la pestaña está visible. */
 function cadaCierto(ms, tarea) {
@@ -211,13 +284,7 @@ function paginaLogin() {
             boton.textContent = "Ingresar";
         }
     });
-    const verClave = $("ver-clave");
-    verClave.addEventListener("click", () => {
-        const ver = clave.type === "password";
-        clave.type = ver ? "text" : "password";
-        verClave.setAttribute("aria-pressed", String(ver));
-        verClave.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
-    });
+    alternarClave(clave, $("ver-clave"));
     // Cuentas de demostración: completan correo y contraseña
     const claveDemo = document.querySelector(".demos")?.dataset.clave ?? "";
     const cuentas = document.querySelectorAll("[data-cuenta]");
@@ -233,23 +300,77 @@ function paginaLogin() {
 // Página: registro
 // ---------------------------------------------------------------------
 function paginaRegistro() {
+    const u = Sesion.usuario();
+    if (u && Sesion.token()) {
+        irSegunRol(u);
+        return;
+    }
     const form = $("form-registro");
+    const campo = (n) => form.elements.namedItem(n);
+    const nombre = campo("nombre"), email = campo("email"), telefono = campo("telefono"), clave = campo("password");
+    const boton = $("btn-registrar");
+    const error = $("error-registro");
+    alternarClave(clave, $("ver-clave"));
+    // Mismas reglas que valida el servidor (RegistroRequest)
+    const largoOk = () => clave.value.length >= 8 && clave.value.length <= 72;
+    const mezclaOk = () => /[A-Za-z]/.test(clave.value) && /\d/.test(clave.value);
+    const requisitos = document.querySelectorAll("[data-req]");
+    const pintarRequisitos = () => requisitos.forEach(li => {
+        li.dataset.ok = String(li.dataset.req === "largo" ? largoOk() : mezclaOk());
+    });
+    clave.addEventListener("input", pintarRequisitos);
+    /** Primer problema del formulario, con el campo que hay que corregir. */
+    function problema() {
+        if (nombre.value.trim().length < 3)
+            return ["Escriba su nombre completo.", nombre];
+        if (!email.value.trim())
+            return ["Escriba su correo electrónico.", email];
+        if (!email.validity.valid)
+            return ["Revise el correo: debe tener la forma nombre@correo.com.", email];
+        if (telefono.value.trim() && !/^[0-9+ ]{7,20}$/.test(telefono.value.trim()))
+            return ["El teléfono solo puede tener números, entre 7 y 20 dígitos.", telefono];
+        if (!largoOk() || !mezclaOk())
+            return ["La contraseña necesita al menos 8 caracteres, con letras y números.", clave];
+        return null;
+    }
+    form.addEventListener("input", ev => {
+        ev.target.removeAttribute("aria-invalid");
+        if (error.textContent)
+            error.textContent = "";
+    });
     form.addEventListener("submit", async (ev) => {
         ev.preventDefault();
-        $("error-registro").textContent = "";
+        error.textContent = "";
+        const p = problema();
+        if (p) {
+            error.textContent = p[0];
+            p[1].setAttribute("aria-invalid", "true");
+            p[1].focus();
+            pintarRequisitos();
+            return;
+        }
+        boton.disabled = true;
+        boton.textContent = "Creando cuenta…";
         try {
-            const t = await api("POST", "/api/auth/registro", datosFormulario(form));
+            const datos = datosFormulario(form);
+            datos.nombre = datos.nombre.trim();
+            datos.email = datos.email.trim();
+            datos.telefono = datos.telefono.trim();
+            const t = await api("POST", "/api/auth/registro", datos);
             Sesion.guardar(t);
             irSegunRol(t.usuario);
         }
         catch (e) {
-            $("error-registro").textContent = mensajeDe(e);
+            error.textContent = mensajeDe(e);
+            boton.disabled = false;
+            boton.textContent = "Crear cuenta";
         }
     });
 }
 function paginaPaciente() {
     if (!exigirSesion("PACIENTE"))
         return;
+    ponerEsqueletos([["lista-medicos", "tarjetas", 4], ["tabla-citas", "tabla", 3], ["lista-espera", "lineas", 2]]);
     let medicos = [];
     let proximo = new Map(); // médico -> inicio de su próximo turno libre
     let filtro = "Todas";
@@ -679,9 +800,10 @@ function paginaPaciente() {
             aviso(mensajeDe(e), "error");
         }
     });
-    // Sección activa en la barra
-    const enlaces = document.querySelectorAll(".nav a");
-    enlaces.forEach(a => a.addEventListener("click", () => enlaces.forEach(x => x === a ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"))));
+    // Sección activa en la barra: la pestaña se desliza hasta ella
+    const nav = document.querySelector(".nav");
+    if (nav)
+        pestanaDeslizante(nav);
     async function refrescarTodo() {
         await Promise.all([cargarMedicos(), cargarCitas(), cargarEsperas()]);
         await cargarTurnos();
@@ -705,6 +827,7 @@ function paginaPaciente() {
 function paginaMedico() {
     if (!exigirSesion("MEDICO"))
         return;
+    ponerEsqueletos([["lista-agenda", "lineas", 6]]);
     const fechaAgenda = $("fecha-agenda");
     fechaAgenda.value = hoyIso();
     const formTurnos = $("form-turnos");
@@ -870,6 +993,9 @@ function paginaMedico() {
 function paginaAdmin() {
     if (!exigirSesion("ADMIN"))
         return;
+    ponerEsqueletos([["monitor", "tarjetas", 3], ["balanceo", "lineas", 3], ["citas-instancia", "lineas", 3],
+        ["integridad", "lineas", 3], ["kpis", "lineas", 4], ["tabla-auditoria", "tabla", 8],
+        ["tabla-cuentas", "tabla", 2], ["tabla-citas-dia", "tabla", 4]]);
     const barras = (datos, base) => datos.map(([k, v]) => `
         <div class="barra-fila"><span>${esc(k)}</span>
             <div class="barra-fondo"><div class="barra-valor" data-pct="${(v / base * 100).toFixed(0)}"></div></div>

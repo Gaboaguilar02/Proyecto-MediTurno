@@ -4,95 +4,119 @@
 <body data-pagina="admin">
 <svg th:replace="~{fragmentos :: iconos}"></svg>
 <header th:replace="~{fragmentos :: barra}"></header>
-<main class="contenedor ancho">
-    <section class="tarjeta">
-        <div class="fila-titulo">
-            <h2>Monitor del sistema distribuido</h2>
-            <span id="estado-bd" class="small"></span>
-        </div>
-        <p class="tenue small">Cada instancia publica un latido cada 2 s en PostgreSQL; sin latido por más de 6 s se marca sin respuesta. Se actualiza cada 2 s.</p>
-        <div id="monitor" class="grid-instancias"></div>
-        <div class="grid-2">
+
+<main class="pagina monitor">
+    <div class="envoltura">
+        <div class="intro">
             <div>
-                <h3>Balanceo observado por este navegador</h3>
-                <p class="tenue small">Instancia que respondió cada una de las últimas 60 llamadas a la API.</p>
-                <div id="balanceo"></div>
+                <h1>Monitor del sistema</h1>
+                <p class="subtitulo">Tres réplicas de Spring Boot detrás de Nginx, con una sola base PostgreSQL. Se actualiza cada 2 segundos.</p>
             </div>
-            <div>
-                <h3>Citas registradas por instancia</h3>
-                <p class="tenue small">Qué réplica confirmó cada cita (columna <code>citas.instancia</code>).</p>
-                <div id="citas-instancia"></div>
+            <div class="estado-global" aria-live="polite">
+                <span class="pastilla" id="resumen-replicas"></span>
+                <span class="pastilla" id="estado-bd"></span>
             </div>
         </div>
-    </section>
 
-    <section class="tarjeta">
-        <h2>Indicadores e integridad de los datos</h2>
-        <div id="kpis" class="grid-kpi"></div>
-        <h3>Verificación en vivo sobre PostgreSQL</h3>
-        <ul id="integridad" class="integridad"></ul>
-    </section>
-
-    <section class="tarjeta">
-        <div class="fila-titulo">
-            <h2>Bitácora de seguridad y operación</h2>
-            <label class="en-linea">Filtrar
-                <select id="filtro-accion">
-                    <option value="">Todos los eventos</option>
-                    <option>LOGIN_OK</option>
-                    <option>LOGIN_FALLIDO</option>
-                    <option>CUENTA_BLOQUEADA</option>
-                    <option>LOGIN_RECHAZADO</option>
-                    <option>TOKEN_INVALIDO</option>
-                    <option>ACCESO_DENEGADO</option>
-                    <option>RESERVA</option>
-                    <option>RESERVA_RECHAZADA</option>
-                    <option>CANCELACION</option>
-                    <option>REPROGRAMACION</option>
-                </select>
-            </label>
-        </div>
-        <div class="tabla-scroll">
-            <table class="tabla tabla-compacta">
-                <thead><tr><th>Hora</th><th>Evento</th><th>Usuario</th><th>Detalle</th><th>Instancia</th><th>IP</th></tr></thead>
-                <tbody id="tabla-auditoria"></tbody>
-            </table>
-        </div>
-    </section>
-
-    <div class="grid-2">
-        <section class="tarjeta">
-            <h2>Cuentas con intentos fallidos</h2>
-            <table class="tabla">
-                <thead><tr><th>Usuario</th><th>Intentos</th><th>Estado</th><th></th></tr></thead>
-                <tbody id="tabla-cuentas"></tbody>
-            </table>
+        <section aria-labelledby="titulo-replicas">
+            <h2 class="sr" id="titulo-replicas">Réplicas</h2>
+            <p class="sr">Cada réplica publica un latido cada 2 s en PostgreSQL; sin latido por más de 6 s se marca sin respuesta.</p>
+            <div id="monitor" class="replicas"></div>
         </section>
-        <section class="tarjeta">
-            <h2>Registrar médico</h2>
-            <form id="form-medico" class="form-2col">
-                <label>Nombre <input name="nombre" required minlength="3"></label>
-                <label>Correo <input name="email" type="email" required></label>
-                <label>Especialidad <input name="especialidad" required></label>
-                <label>Consultorio <input name="consultorio"></label>
-                <label>Teléfono <input name="telefono"></label>
-                <label>Contraseña inicial <input name="password" type="password" required minlength="8"></label>
-                <button class="btn" type="submit">Crear médico</button>
-            </form>
+
+        <div class="dos-col">
+            <section class="panel" aria-labelledby="titulo-balanceo">
+                <h2 id="titulo-balanceo">Balanceo observado</h2>
+                <p class="panel-sub">Qué réplica respondió cada una de las últimas 60 llamadas de este navegador.</p>
+                <div id="balanceo" class="barras"></div>
+            </section>
+            <section class="panel" aria-labelledby="titulo-por-replica">
+                <h2 id="titulo-por-replica">Citas por réplica</h2>
+                <p class="panel-sub">Qué réplica confirmó cada cita (columna <code>citas.instancia</code>).</p>
+                <div id="citas-instancia" class="barras"></div>
+            </section>
+        </div>
+
+        <div class="dos-col">
+            <section class="panel" aria-labelledby="titulo-integridad">
+                <h2 id="titulo-integridad">Integridad de los datos</h2>
+                <p class="panel-sub">Consultas en vivo sobre PostgreSQL. Todo en cero significa que nada se duplicó.</p>
+                <ul id="integridad" class="cheques"></ul>
+            </section>
+            <section class="panel" aria-labelledby="titulo-datos">
+                <h2 id="titulo-datos">Datos del sistema</h2>
+                <p class="panel-sub">Totales actuales en la base de datos.</p>
+                <dl id="kpis" class="datos"></dl>
+            </section>
+        </div>
+
+        <section class="panel" aria-labelledby="titulo-bitacora">
+            <div class="panel-cab">
+                <div>
+                    <h2 id="titulo-bitacora">Bitácora de seguridad y operación</h2>
+                    <p class="panel-sub">Últimos 40 eventos, con la réplica que los registró.</p>
+                </div>
+                <label class="filtro-sel">Mostrar
+                    <select id="filtro-accion">
+                        <option value="">Todos los eventos</option>
+                        <option>LOGIN_OK</option>
+                        <option>LOGIN_FALLIDO</option>
+                        <option>CUENTA_BLOQUEADA</option>
+                        <option>LOGIN_RECHAZADO</option>
+                        <option>TOKEN_INVALIDO</option>
+                        <option>ACCESO_DENEGADO</option>
+                        <option>RESERVA</option>
+                        <option>RESERVA_RECHAZADA</option>
+                        <option>CANCELACION</option>
+                        <option>REPROGRAMACION</option>
+                    </select>
+                </label>
+            </div>
+            <div class="tabla-scroll">
+                <table class="tabla tabla-compacta">
+                    <thead><tr><th scope="col">Hora</th><th scope="col">Evento</th><th scope="col">Usuario</th><th scope="col">Detalle</th><th scope="col">Réplica</th><th scope="col">IP</th></tr></thead>
+                    <tbody id="tabla-auditoria"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <div class="dos-col">
+            <section class="panel" aria-labelledby="titulo-cuentas">
+                <h2 id="titulo-cuentas">Cuentas con intentos fallidos</h2>
+                <p class="panel-sub">Tras varios intentos fallidos la cuenta se bloquea por un tiempo.</p>
+                <table class="tabla">
+                    <thead><tr><th scope="col">Usuario</th><th scope="col">Intentos</th><th scope="col">Estado</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead>
+                    <tbody id="tabla-cuentas"></tbody>
+                </table>
+            </section>
+            <section class="panel" aria-labelledby="titulo-registrar">
+                <h2 id="titulo-registrar">Registrar médico</h2>
+                <p class="panel-sub">Podrá iniciar sesión y publicar su agenda de inmediato.</p>
+                <form id="form-medico" class="form-medico">
+                    <label class="campo"><span>Nombre</span><input name="nombre" required minlength="3" autocomplete="off"></label>
+                    <label class="campo"><span>Correo</span><input name="email" type="email" required autocomplete="off"></label>
+                    <label class="campo"><span>Especialidad</span><input name="especialidad" required></label>
+                    <label class="campo"><span>Consultorio</span><input name="consultorio" placeholder="Ej.: C-203"></label>
+                    <label class="campo"><span>Teléfono</span><input name="telefono" inputmode="tel"></label>
+                    <label class="campo"><span>Contraseña inicial</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+                    <button class="pildora" type="submit">Crear médico</button>
+                </form>
+            </section>
+        </div>
+
+        <section class="panel" aria-labelledby="titulo-citas-dia">
+            <div class="panel-cab">
+                <h2 id="titulo-citas-dia">Citas del día</h2>
+                <label class="filtro-sel"><span class="sr">Fecha</span><input type="date" id="fecha-citas" class="fecha"></label>
+            </div>
+            <table class="tabla">
+                <thead><tr><th scope="col">Hora</th><th scope="col">Médico</th><th scope="col">Paciente</th><th scope="col">Estado</th><th scope="col">Registrada por</th></tr></thead>
+                <tbody id="tabla-citas-dia"></tbody>
+            </table>
         </section>
     </div>
-
-    <section class="tarjeta">
-        <div class="fila-titulo">
-            <h2>Citas del día</h2>
-            <input type="date" id="fecha-citas">
-        </div>
-        <table class="tabla">
-            <thead><tr><th>Hora</th><th>Médico</th><th>Paciente</th><th>Estado</th><th>Registrada por</th></tr></thead>
-            <tbody id="tabla-citas-dia"></tbody>
-        </table>
-    </section>
 </main>
+
 <footer th:replace="~{fragmentos :: pie}"></footer>
 <div th:replace="~{fragmentos :: avisos}"></div>
 </body>

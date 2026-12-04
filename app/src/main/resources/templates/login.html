@@ -1,36 +1,59 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="es">
-<head th:replace="~{fragmentos :: cabecera('Iniciar sesión')}"></head>
+<head th:replace="~{fragmentos :: cabecera('Ingresar')}"></head>
 <body data-pagina="login">
-<header th:replace="~{fragmentos :: barra}"></header>
-<main class="centro">
-    <section class="tarjeta tarjeta-auth">
-        <h1>Iniciar sesión</h1>
-        <p class="tenue">Gestión de citas médicas para consultorios privados.</p>
-        <form id="form-login" novalidate>
-            <label>Correo electrónico
-                <input type="email" name="email" autocomplete="username" required value="juan.perez@mediturno.test">
-            </label>
-            <label>Contraseña
-                <input type="password" name="password" autocomplete="current-password" required>
-            </label>
-            <button class="btn" type="submit">Ingresar</button>
-        </form>
-        <p class="mensaje-error" id="error-login"></p>
-        <p>¿No tiene cuenta? <a th:href="@{/registro}">Regístrese como paciente</a></p>
-        <details class="demo" open>
-            <summary>Cuentas de demostración (clic para usar)</summary>
-            <p>Contraseña de todas: <code>MediTurno2026!</code></p>
-            <ul>
-                <li><a href="#" data-cuenta="juan.perez@mediturno.test">Paciente · juan.perez@mediturno.test</a></li>
-                <li><a href="#" data-cuenta="maria.lopez@mediturno.test">Paciente · maria.lopez@mediturno.test</a></li>
-                <li><a href="#" data-cuenta="ana.morales@mediturno.test">Médico · ana.morales@mediturno.test</a></li>
-                <li><a href="#" data-cuenta="carlos.vega@mediturno.test">Médico · carlos.vega@mediturno.test</a></li>
-                <li><a href="#" data-cuenta="admin@mediturno.test">Administración · admin@mediturno.test</a></li>
-            </ul>
-        </details>
+<svg th:replace="~{fragmentos :: iconos}"></svg>
+
+<main class="login">
+    <section class="login-lado">
+        <span class="marca">
+            <img src="/img/marca/simbolo-blanco.svg" th:src="@{/img/marca/simbolo-blanco.svg}" width="40" height="40" alt="">
+            mediturno
+        </span>
+        <h1>Reserve su cita médica en pocos minutos.</h1>
+        <ul>
+            <li><svg class="icono" aria-hidden="true"><use href="#i-cal"/></svg>Vea los horarios libres de cada médico</li>
+            <li><svg class="icono" aria-hidden="true"><use href="#i-campana"/></svg>Reciba un aviso si se libera un horario</li>
+            <li><svg class="icono" aria-hidden="true"><use href="#i-escudo"/></svg>Un horario nunca se asigna a dos pacientes</li>
+        </ul>
+    </section>
+
+    <section class="login-form">
+        <div class="login-caja">
+            <h2>Ingresar</h2>
+            <p>Use el correo con el que se registró.</p>
+            <form id="form-login" novalidate>
+                <label class="campo"><span>Correo electrónico</span>
+                    <input type="email" name="email" autocomplete="username" inputmode="email" spellcheck="false"
+                           required placeholder="nombre@correo.com">
+                </label>
+                <label class="campo"><span>Contraseña</span>
+                    <span class="clave">
+                        <input type="password" name="password" id="password" autocomplete="current-password" required>
+                        <button type="button" id="ver-clave" aria-label="Mostrar contraseña" aria-pressed="false">
+                            <svg class="icono" aria-hidden="true"><use href="#i-ojo"/></svg></button>
+                    </span>
+                </label>
+                <p class="error-login" id="error-login" role="alert"></p>
+                <button type="submit" class="pildora" id="btn-ingresar">Ingresar</button>
+            </form>
+            <p class="registro">¿No tiene cuenta? <a th:href="@{/registro}">Regístrese como paciente</a></p>
+
+            <div class="demos" data-clave="MediTurno2026!">
+                <h3>Cuentas de demostración</h3>
+                <ul>
+                    <li><button type="button" data-cuenta="juan.perez@mediturno.test">Juan Pérez <span>Paciente</span></button></li>
+                    <li><button type="button" data-cuenta="maria.lopez@mediturno.test">María López <span>Paciente</span></button></li>
+                    <li><button type="button" data-cuenta="ana.morales@mediturno.test">Dra. Ana Morales <span>Médica</span></button></li>
+                    <li><button type="button" data-cuenta="carlos.vega@mediturno.test">Dr. Carlos Vega <span>Médico</span></button></li>
+                    <li><button type="button" data-cuenta="admin@mediturno.test">Administración <span>Administrador</span></button></li>
+                </ul>
+                <p>Al elegir una cuenta se completan el correo y la contraseña.</p>
+            </div>
+        </div>
     </section>
 </main>
+
 <footer th:replace="~{fragmentos :: pie}"></footer>
 <div th:replace="~{fragmentos :: avisos}"></div>
 </body>

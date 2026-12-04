@@ -73,7 +73,11 @@ async function api<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T
     const instancia = resp.headers.get("X-Instance");
     if (instancia) {
         const marcador = document.getElementById("ultima-instancia");
-        if (marcador) marcador.textContent = instancia;
+        if (marcador) {
+            marcador.textContent = instancia;
+            const chip = marcador.closest<HTMLElement>(".chip-app");
+            if (chip) { chip.classList.remove("flash"); void chip.offsetWidth; chip.classList.add("flash"); }
+        }
         instanciasVistas.push(instancia);
         if (instanciasVistas.length > 60) instanciasVistas.shift();
     }
@@ -129,10 +133,19 @@ const ETIQUETA_ESTADO: Record<string, string> = {
 const estadoHtml = (e: string): string =>
     `<span class="estado estado-${e.toLowerCase()}">${ETIQUETA_ESTADO[e] ?? e}</span>`;
 
+const icono = (id: string): string => `<svg class="icono" aria-hidden="true"><use href="#${id}"/></svg>`;
+const ICONO_AVISO = { ok: "i-check", error: "i-alerta", info: "i-info" } as const;
+
+/** Iniciales para los avatares: "Dra. Ana Morales" -> "AM". */
+const iniciales = (nombre: string): string =>
+    nombre.replace(/^(Dra?|Lcda?)\.\s+/i, "").split(/\s+/).filter(Boolean).slice(0, 2)
+        .map(p => p.charAt(0)).join("").toUpperCase();
+
 function aviso(mensaje: string, tipo: "ok" | "error" | "info" = "info"): void {
     const div = document.createElement("div");
-    div.className = `aviso aviso-${tipo}`;
-    div.textContent = mensaje;
+    div.className = `toast ${tipo}`;
+    div.innerHTML = `${icono(ICONO_AVISO[tipo])}<span></span>`;
+    (div.querySelector("span") as HTMLElement).textContent = mensaje;
     $("avisos").appendChild(div);
     setTimeout(() => div.remove(), 6500);
 }
@@ -144,7 +157,8 @@ function exigirSesion(rol: Rol): Usuario | null {
     if (!u || !Sesion.token()) { location.href = "/login"; return null; }
     if (u.rol !== rol) { irSegunRol(u); return null; }
     const nombresRol: Record<Rol, string> = { PACIENTE: "Paciente", MEDICO: "Médico", ADMIN: "Administración" };
-    $("usuario-actual").textContent = `${u.nombre} · ${nombresRol[u.rol]}`;
+    $("usuario-actual").innerHTML = `${esc(u.nombre)}<span class="rol">${nombresRol[u.rol]}</span>`;
+    $("usuario-ini").textContent = iniciales(u.nombre);
     const salir = $("btn-salir");
     salir.classList.remove("oculto");
     salir.addEventListener("click", () => Sesion.cerrar());
@@ -171,22 +185,50 @@ function paginaLogin(): void {
     const u = Sesion.usuario();
     if (u && Sesion.token()) { irSegunRol(u); return; }
     const form = $<HTMLFormElement>("form-login");
+    const email = form.elements.namedItem("email") as HTMLInputElement;
+    const clave = form.elements.namedItem("password") as HTMLInputElement;
+    const boton = $<HTMLButtonElement>("btn-ingresar");
+    const error = $("error-login");
+
     form.addEventListener("submit", async ev => {
         ev.preventDefault();
-        $("error-login").textContent = "";
+        error.textContent = "";
+        if (!email.value.trim() || !clave.value) {
+            error.textContent = "Ingrese su correo y su contraseña.";
+            (email.value.trim() ? clave : email).focus();
+            return;
+        }
+        boton.disabled = true;
+        boton.textContent = "Ingresando…";
         try {
             const t = await api<TokenResponse>("POST", "/api/auth/login", datosFormulario(form));
             Sesion.guardar(t);
             irSegunRol(t.usuario);
         } catch (e) {
-            $("error-login").textContent = mensajeDe(e);
+            error.textContent = mensajeDe(e);
+            boton.disabled = false;
+            boton.textContent = "Ingresar";
         }
     });
-    document.querySelectorAll<HTMLElement>("[data-cuenta]").forEach(el =>
-        el.addEventListener("click", () => {
-            (form.elements.namedItem("email") as HTMLInputElement).value = el.dataset.cuenta ?? "";
-            (form.elements.namedItem("password") as HTMLInputElement).focus();
-        }));
+
+    const verClave = $<HTMLButtonElement>("ver-clave");
+    verClave.addEventListener("click", () => {
+        const ver = clave.type === "password";
+        clave.type = ver ? "text" : "password";
+        verClave.setAttribute("aria-pressed", String(ver));
+        verClave.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
+    });
+
+    // Cuentas de demostración: completan correo y contraseña
+    const claveDemo = document.querySelector<HTMLElement>(".demos")?.dataset.clave ?? "";
+    const cuentas = document.querySelectorAll<HTMLButtonElement>("[data-cuenta]");
+    cuentas.forEach(b => b.addEventListener("click", () => {
+        email.value = b.dataset.cuenta ?? "";
+        clave.value = claveDemo;
+        error.textContent = "";
+        cuentas.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+        boton.focus();
+    }));
 }
 
 // ---------------------------------------------------------------------
@@ -210,106 +252,257 @@ function paginaRegistro(): void {
 // ---------------------------------------------------------------------
 // Página: paciente
 // ---------------------------------------------------------------------
+type Casilla = { id: number; inicio: string; tipo: "libre" | "mia" | "recien"; entra?: boolean };
+
 function paginaPaciente(): void {
     if (!exigirSesion("PACIENTE")) return;
     let medicos: Medico[] = [];
+    let proximo = new Map<number, string>();      // médico -> inicio de su próximo turno libre
+    let filtro = "Todas";
     let medicoActual: Medico | null = null;
     let turnos: Turno[] = [];
+    let medicoDeTurnos = 0;
+    let diaElegido = "";
+    let misCitas: Cita[] = [];
     let turnoElegido: Turno | null = null;
     let reprogramando: Cita | null = null;
+    let cancelando: Cita | null = null;
+    let htmlDias = "";
+    let htmlTurnos = "";
+    // Turnos que desaparecieron entre dos lecturas: otro paciente los reservó
+    const recienTomados = new Map<number, { turno: Turno; hasta: number; visto: boolean }>();
+    const propios = new Set<number>();            // turnos que este paciente acaba de reservar
     const dialogo = $<HTMLDialogElement>("dialogo-reserva");
-    const filtroFecha = $<HTMLInputElement>("filtro-fecha");
-    filtroFecha.min = hoyIso();
+    const dlgCancelar = $<HTMLDialogElement>("dialogo-cancelar");
 
-    // ---------- Médicos ----------
+    const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+    const fmtCorto = new Intl.DateTimeFormat("es-EC", { weekday: "short", day: "numeric" });
+    const fmtMes = new Intl.DateTimeFormat("es-EC", { month: "long" });
+    const corto = (d: Date): string => cap(fmtCorto.format(d).replace(".", ""));
+    const largo = (iso: string): string => cap(fechaLarga(iso));
+    const diaDe = (iso: string): string => iso.substring(0, 10);
+    const alMediodia = (dia: string): string => `${dia}T12:00:00`;
+
+    function diasHabiles(n: number): string[] {
+        const out: string[] = [];
+        const d = new Date(); d.setHours(12, 0, 0, 0);
+        while (out.length < n) {
+            if (d.getDay() !== 0 && d.getDay() !== 6) out.push(isoDia(d));
+            d.setDate(d.getDate() + 1);
+        }
+        return out;
+    }
+
+    // ---------- Especialidades y médicos ----------
+    function renderFiltros(): void {
+        const especialidades = [...new Set(medicos.map(m => m.especialidad))];
+        $("filtros").innerHTML = (especialidades.length > 1 ? ["Todas", ...especialidades] : []).map(f =>
+            `<button class="filtro" type="button" data-filtro="${esc(f)}" aria-pressed="${f === filtro}">${esc(f)}</button>`).join("");
+    }
+
+    function renderMedicos(): void {
+        const visibles = medicos.filter(m => filtro === "Todas" || m.especialidad === filtro);
+        $("lista-medicos").innerHTML = visibles.map(m => {
+            const prox = proximo.get(m.id);
+            const libres = m.turnosDisponibles;
+            return `
+            <article class="medico"${medicoActual?.id === m.id ? ` aria-current="true"` : ""}>
+                <span class="elegido">Elegido</span>
+                <div class="cara">
+                    <div class="avatar" aria-hidden="true">${esc(iniciales(m.nombre))}</div>
+                    <p class="especialidad">${esc(m.especialidad)}</p>
+                    <h3 class="nombre">${esc(m.nombre)}</h3>
+                    ${m.consultorio ? `<p class="dato">${icono("i-lugar")}Consultorio ${esc(m.consultorio)}</p>` : ""}
+                    <p class="libres num${libres ? "" : " sin"}">${libres ? `${libres} horarios libres` : "Sin horarios libres"}</p>
+                    <div class="accion"><button class="pildora" type="button" data-medico="${m.id}">${icono("i-cal")}Agendar cita</button></div>
+                </div>
+                <div class="reverso" aria-hidden="true">
+                    <p class="especialidad">${esc(m.especialidad)}</p>
+                    <p class="nombre">${esc(m.nombre)}</p>
+                    <dl>
+                        <div><dt>Próximo horario libre</dt><dd class="num">${prox ? `${corto(new Date(prox))} · ${hora(prox)}` : "Sin horarios"}</dd></div>
+                        <div><dt>Consultorio</dt><dd>${esc(m.consultorio || "—")}</dd></div>
+                        <div><dt>Horarios libres</dt><dd class="num">${libres}</dd></div>
+                    </dl>
+                    <div class="accion"><button class="pildora blanca" type="button" tabindex="-1" data-medico="${m.id}">${icono("i-cal")}Agendar cita</button></div>
+                </div>
+            </article>`;
+        }).join("") || `<p class="cargando tenue">No hay médicos de esa especialidad.</p>`;
+    }
+
     async function cargarMedicos(): Promise<void> {
         try {
             medicos = await api<Medico[]>("GET", "/api/medicos");
-            $("lista-medicos").innerHTML = medicos.map(m => `
-                <button class="medico ${medicoActual?.id === m.id ? "activo" : ""}" data-id="${m.id}" type="button">
-                    <span class="medico-nombre">${esc(m.nombre)}</span>
-                    <span class="tenue">${esc(m.especialidad)}${m.consultorio ? " · " + esc(m.consultorio) : ""}</span>
-                    <span class="badge">${m.turnosDisponibles} turnos libres</span>
-                </button>`).join("");
-            $("lista-medicos").querySelectorAll<HTMLButtonElement>(".medico").forEach(b =>
-                b.addEventListener("click", () => elegirMedico(Number(b.dataset.id))));
+            const primeros = await Promise.all(medicos.map(m =>
+                api<Turno[]>("GET", `/api/medicos/${m.id}/turnos-disponibles`)
+                    .then(ts => [m.id, ts[0]?.inicio] as const)
+                    .catch(() => [m.id, undefined] as const)));
+            proximo = new Map(primeros.filter(([, i]) => i).map(([id, i]) => [id, i as string]));
+            if (medicoActual) medicoActual = medicos.find(m => m.id === medicoActual?.id) ?? medicoActual;
+            renderFiltros();
+            renderMedicos();
         } catch (e) { aviso(mensajeDe(e), "error"); }
     }
 
-    function elegirMedico(id: number): void {
-        medicoActual = medicos.find(m => m.id === id) ?? null;
-        $("lista-medicos").querySelectorAll<HTMLButtonElement>(".medico").forEach(x =>
-            x.classList.toggle("activo", Number(x.dataset.id) === id));
-        void cargarTurnos();
-    }
+    $("filtros").addEventListener("click", ev => {
+        const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-filtro]");
+        if (!b) return;
+        filtro = b.dataset.filtro ?? "Todas";
+        renderFiltros();
+        renderMedicos();
+    });
+    $("lista-medicos").addEventListener("click", ev => {
+        const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-medico]");
+        if (b) elegirMedico(Number(b.dataset.medico), true);
+    });
 
-    // ---------- Turnos (se refrescan solos cada 5 s) ----------
-    async function cargarTurnos(): Promise<void> {
-        if (!medicoActual) return;
+    function elegirMedico(id: number, desplazar: boolean): void {
+        const m = medicos.find(x => x.id === id);
+        if (!m) return;
+        if (medicoActual?.id !== id) { diaElegido = ""; htmlDias = ""; htmlTurnos = ""; }
+        medicoActual = m;
+        renderMedicos();
         $("seccion-turnos").classList.remove("oculto");
-        $("medico-elegido").textContent = medicoActual.nombre;
-        $<HTMLButtonElement>("btn-espera").disabled = !filtroFecha.value;
-        const q = filtroFecha.value ? `?fecha=${filtroFecha.value}` : "";
+        void cargarTurnos().then(() => {
+            if (!desplazar) return;
+            $("seccion-turnos").scrollIntoView({ behavior: "smooth", block: "start" });
+            $("lista-turnos").querySelector<HTMLButtonElement>(".hora:not(:disabled)")?.focus({ preventScroll: true });
+        });
+    }
+
+    // ---------- Días y horarios (se refrescan solos cada 5 s) ----------
+    async function cargarTurnos(): Promise<void> {
+        const m = medicoActual;
+        if (!m) return;
         try {
-            turnos = await api<Turno[]>("GET", `/api/medicos/${medicoActual.id}/turnos-disponibles${q}`);
-            $("actualizado").textContent = `Actualizado ${horaSeg(new Date().toISOString())}`;
-            if (turnos.length === 0) {
-                $("lista-turnos").innerHTML = `<p class="tenue">No hay turnos disponibles para esta selección.
-                    ${filtroFecha.value ? "Puede unirse a la lista de espera y le avisaremos si alguien cancela." : "Elija una fecha para unirse a la lista de espera."}</p>`;
-                return;
+            const nuevos = await api<Turno[]>("GET", `/api/medicos/${m.id}/turnos-disponibles`);
+            if (medicoActual?.id !== m.id) return;            // cambió de médico mientras llegaba
+            const ids = new Set(nuevos.map(t => t.id));
+            const ahora = Date.now();
+            if (medicoDeTurnos === m.id) {
+                turnos.forEach(t => {
+                    if (!ids.has(t.id) && !propios.has(t.id) && new Date(t.inicio).getTime() > ahora && !recienTomados.has(t.id)) {
+                        recienTomados.set(t.id, { turno: t, hasta: ahora + 12000, visto: false });
+                    }
+                });
+            } else {
+                recienTomados.clear();
             }
-            const grupos = new Map<string, Turno[]>();
-            turnos.slice(0, 160).forEach(t => {
-                const k = t.inicio.substring(0, 10);
-                grupos.set(k, [...(grupos.get(k) ?? []), t]);
-            });
-            $("lista-turnos").innerHTML = [...grupos.values()].map(ts => `
-                <div class="dia">
-                    <h4>${esc(fecha(ts[0].inicio))}</h4>
-                    <div class="horas">${ts.map(t =>
-                        `<button class="turno" data-id="${t.id}" type="button">${hora(t.inicio)}</button>`).join("")}
-                    </div>
-                </div>`).join("");
-            $("lista-turnos").querySelectorAll<HTMLButtonElement>(".turno").forEach(b =>
-                b.addEventListener("click", () => abrirConfirmacion(Number(b.dataset.id))));
+            recienTomados.forEach((r, id) => { if (r.hasta < ahora || ids.has(id) || r.turno.medicoId !== m.id) recienTomados.delete(id); });
+            turnos = nuevos;
+            medicoDeTurnos = m.id;
+            $("actualizado").textContent = `Actualizado a las ${horaSeg(new Date().toISOString())}`;
+            renderTurnos();
         } catch (e) { aviso(mensajeDe(e), "error"); }
     }
 
+    function renderTurnos(): void {
+        const m = medicoActual;
+        if (!m) return;
+        $("avatar-elegido").textContent = iniciales(m.nombre);
+        $("medico-elegido").textContent = m.nombre;
+        $("detalle-elegido").textContent = [m.especialidad, m.consultorio ? `Consultorio ${m.consultorio}` : ""].filter(Boolean).join(" · ");
+
+        const porDia = new Map<string, Turno[]>();
+        turnos.forEach(t => { const k = diaDe(t.inicio); porDia.set(k, [...(porDia.get(k) ?? []), t]); });
+        const dias = [...new Set([...diasHabiles(10), ...porDia.keys()])].sort();
+        if (!diaElegido || !dias.includes(diaElegido)) diaElegido = dias.find(d => porDia.has(d)) ?? dias[0];
+
+        const nuevoDias = dias.map(k => {
+            const n = porDia.get(k)?.length ?? 0;
+            const d = new Date(alMediodia(k));
+            return `<button class="dia" type="button" role="tab" data-dia="${k}" aria-selected="${k === diaElegido}">` +
+                `<b>${corto(d)} <span class="sr">de ${fmtMes.format(d)}</span></b>` +
+                `<small class="num">${n ? `${n} libres` : "Sin horarios"}</small></button>`;
+        }).join("");
+        if (nuevoDias !== htmlDias) { $("lista-dias").innerHTML = nuevoDias; htmlDias = nuevoDias; }
+
+        // Casillas del día: libres + la propia + las que otro paciente acaba de tomar
+        const casillas = new Map<number, Casilla>();
+        recienTomados.forEach(r => {
+            if (diaDe(r.turno.inicio) !== diaElegido) return;
+            casillas.set(r.turno.id, { id: r.turno.id, inicio: r.turno.inicio, tipo: "recien", entra: !r.visto });
+            r.visto = true;
+        });
+        misCitas.filter(c => c.estado === "CONFIRMADA" && c.medicoId === m.id && diaDe(c.inicio) === diaElegido)
+            .forEach(c => casillas.set(c.turnoId, { id: c.turnoId, inicio: c.inicio, tipo: "mia" }));
+        (porDia.get(diaElegido) ?? []).forEach(t => casillas.set(t.id, { id: t.id, inicio: t.inicio, tipo: "libre" }));
+        const orden = [...casillas.values()].sort((a, b) => a.inicio.localeCompare(b.inicio));
+
+        const boton = (c: Casilla): string => {
+            const h = hora(c.inicio);
+            if (c.tipo === "libre") {
+                return `<button class="hora" type="button" data-turno="${c.id}" aria-label="Reservar a las ${h}"><span>${h}</span></button>`;
+            }
+            const txt = c.tipo === "mia" ? "Su cita" : "Recién tomado";
+            return `<button class="hora ${c.tipo}${c.entra ? " entra" : ""}" type="button" disabled aria-label="${h}, ${txt}"><span>${h}</span><small>${txt}</small></button>`;
+        };
+        const franjas: [string, Casilla[]][] = [
+            ["Mañana", orden.filter(c => new Date(c.inicio).getHours() < 12)],
+            ["Tarde", orden.filter(c => new Date(c.inicio).getHours() >= 12)],
+        ];
+        const nuevoTurnos = franjas.filter(([, cs]) => cs.length).map(([titulo, cs]) =>
+            `<div class="franja"><h3>${titulo}</h3><div class="horas">${cs.map(boton).join("")}</div></div>`).join("")
+            || `<p class="sin-turnos">Este día no tiene horarios libres. Elija otro día o pida que le avisemos si se libera uno.</p>`;
+        if (nuevoTurnos !== htmlTurnos) { $("lista-turnos").innerHTML = nuevoTurnos; htmlTurnos = nuevoTurnos; }
+
+        $("texto-espera").textContent = `¿No le sirve ningún horario del ${fechaLarga(alMediodia(diaElegido))}? Le avisamos si se libera uno.`;
+    }
+
+    $("lista-dias").addEventListener("click", ev => {
+        const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-dia]");
+        if (!b) return;
+        diaElegido = b.dataset.dia ?? "";
+        renderTurnos();
+    });
+    $("lista-turnos").addEventListener("click", ev => {
+        const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-turno]");
+        if (b) abrirConfirmacion(Number(b.dataset.turno));
+    });
+
+    // ---------- Confirmar reserva o reprogramación ----------
     function abrirConfirmacion(turnoId: number): void {
         turnoElegido = turnos.find(t => t.id === turnoId) ?? null;
-        if (!turnoElegido || !medicoActual) return;
-        const nuevo = `<b>${esc(medicoActual.nombre)}</b> (${esc(medicoActual.especialidad)})<br>` +
-            `${esc(fechaLarga(turnoElegido.inicio))}, ${hora(turnoElegido.inicio)} – ${hora(turnoElegido.fin)}`;
+        const m = medicoActual;
+        if (!turnoElegido || !m) return;
+        let html = `<span class="hora-grande">${hora(turnoElegido.inicio)}</span>` +
+            `<b>${esc(largo(turnoElegido.inicio))}</b>` +
+            `<span>${esc(m.nombre)}${m.consultorio ? ` · <span class="sin-corte">Consultorio ${esc(m.consultorio)}</span>` : ""}</span>`;
         if (reprogramando) {
-            $("titulo-dialogo").textContent = "Confirmar reprogramación";
-            $("detalle-reserva").innerHTML = `Su cita del <b>${esc(fechaLarga(reprogramando.inicio))} a las ${hora(reprogramando.inicio)}</b>
-                se moverá a:<br>${nuevo}<br><small class="tenue">Se hace en una sola operación: si el nuevo horario ya no está libre, su cita actual se mantiene.</small>`;
-            $("campo-motivo").classList.add("oculto");
-            $("btn-confirmar").textContent = "Reprogramar";
-        } else {
-            $("titulo-dialogo").textContent = "Confirmar reserva";
-            $("detalle-reserva").innerHTML = nuevo;
-            $("campo-motivo").classList.remove("oculto");
-            $("btn-confirmar").textContent = "Reservar cita";
+            html += `<span class="antes">Reemplaza su cita del ${esc(fechaLarga(reprogramando.inicio))} a las ${hora(reprogramando.inicio)}.</span>`;
         }
-        ($("form-reserva") as HTMLFormElement).reset();
+        $("titulo-dialogo").textContent = reprogramando ? "Confirme el nuevo horario" : "Confirme su cita";
+        $("detalle-reserva").innerHTML = html;
+        $("campo-motivo").classList.toggle("oculto", reprogramando !== null);
+        $("nota-reprogramar").classList.toggle("oculto", reprogramando === null);
+        $("btn-confirmar").innerHTML = `${icono("i-check")}${reprogramando ? "Reprogramar" : "Confirmar cita"}`;
+        $<HTMLFormElement>("form-reserva").reset();
+        dialogo.returnValue = "";
         dialogo.showModal();
     }
 
     dialogo.addEventListener("close", async () => {
-        if (dialogo.returnValue !== "confirmar" || !turnoElegido) return;
-        const motivo = (new FormData($("form-reserva") as HTMLFormElement).get("motivo") as string) || null;
+        const t = turnoElegido;
+        if (dialogo.returnValue !== "confirmar" || !t) return;
+        const motivo = String(new FormData($<HTMLFormElement>("form-reserva")).get("motivo") ?? "").trim() || null;
         try {
             if (reprogramando) {
-                const c = await api<Cita>("PATCH", `/api/citas/${reprogramando.id}/reprogramar`, { turnoId: turnoElegido.id });
-                aviso(`Cita reprogramada para el ${fecha(c.inicio)} a las ${hora(c.inicio)}.`, "ok");
+                const c = await api<Cita>("PATCH", `/api/citas/${reprogramando.id}/reprogramar`, { turnoId: t.id });
+                propios.add(t.id);
+                aviso(`Listo. Su cita pasó al ${fechaLarga(c.inicio)} a las ${hora(c.inicio)}.`, "ok");
                 terminarReprogramacion();
             } else {
-                const c = await api<Cita>("POST", "/api/citas", { turnoId: turnoElegido.id, motivo });
-                aviso(`Cita confirmada para el ${fecha(c.inicio)} a las ${hora(c.inicio)} (registrada por ${c.instancia}).`, "ok");
+                const c = await api<Cita>("POST", "/api/citas", { turnoId: t.id, motivo });
+                propios.add(t.id);
+                aviso(`Listo. Su cita quedó confirmada para el ${fechaLarga(c.inicio)} a las ${hora(c.inicio)}. La registró ${c.instancia}.`, "ok");
             }
         } catch (e) {
-            aviso(mensajeDe(e), "error");     // p. ej. 409 TURNO_OCUPADO
+            if (e instanceof ApiError && e.codigo === "TURNO_OCUPADO") {
+                recienTomados.set(t.id, { turno: t, hasta: Date.now() + 12000, visto: false });
+                aviso("Lo sentimos, otro paciente acaba de reservar ese horario. Elija otro.", "error");
+            } else {
+                aviso(mensajeDe(e), "error");
+            }
         }
         await refrescarTodo();
     });
@@ -319,9 +512,10 @@ function paginaPaciente(): void {
         reprogramando = c;
         $("banner-reprogramar").classList.remove("oculto");
         $("texto-reprogramar").innerHTML =
-            `Reprogramando su cita con <b>${esc(c.medicoNombre)}</b> del ${esc(fechaLarga(c.inicio))} a las ${hora(c.inicio)}. Elija el nuevo horario.`;
-        elegirMedico(c.medicoId);
-        $("seccion-turnos").scrollIntoView({ behavior: "smooth" });
+            `Está cambiando su cita con <b>${esc(c.medicoNombre)}</b> del ${esc(fechaLarga(c.inicio))} a las ${hora(c.inicio)}. Elija el nuevo horario.`;
+        filtro = "Todas";
+        renderFiltros();
+        elegirMedico(c.medicoId, true);
     }
     function terminarReprogramacion(): void {
         reprogramando = null;
@@ -332,98 +526,133 @@ function paginaPaciente(): void {
     // ---------- Mis citas ----------
     async function cargarCitas(): Promise<void> {
         try {
-            const citas = await api<Cita[]>("GET", "/api/citas/mias");
-            $("tabla-citas").innerHTML = citas.length === 0
-                ? `<tr><td colspan="6" class="tenue">Aún no tiene citas.</td></tr>`
-                : citas.map(c => {
-                    const accionable = c.estado === "CONFIRMADA" && esFuturo(c.inicio);
-                    return `
-                <tr class="${c.estado === "CANCELADA" ? "cancelada" : ""}">
-                    <td>${esc(fecha(c.inicio))} · ${hora(c.inicio)}</td>
-                    <td>${esc(c.medicoNombre)}<br><small class="tenue">${esc(c.especialidad)}</small></td>
-                    <td>${estadoHtml(c.estado)}${c.reprogramadaDesde ? ` <small class="tenue">reprogramada</small>` : ""}</td>
-                    <td>${esc(c.motivo ?? "")}</td>
-                    <td><span class="chip">${esc(c.instancia)}</span></td>
-                    <td class="acciones-celda">${accionable ? `
-                        <button class="btn btn-sec btn-peq" data-reprogramar="${c.id}" type="button">Reprogramar</button>
-                        <button class="btn btn-peligro btn-peq" data-cancelar="${c.id}" type="button">Cancelar</button>` : ""}</td>
-                </tr>`; }).join("");
-            $("tabla-citas").querySelectorAll<HTMLButtonElement>("[data-cancelar]").forEach(b =>
-                b.addEventListener("click", async () => {
-                    if (!confirm("¿Cancelar esta cita? El horario quedará libre para otro paciente.")) return;
-                    try {
-                        await api<Cita>("PATCH", `/api/citas/${b.dataset.cancelar}/cancelar`);
-                        aviso("Cita cancelada. El horario volvió a estar disponible.", "ok");
-                        await refrescarTodo();
-                    } catch (e) { aviso(mensajeDe(e), "error"); }
-                }));
-            $("tabla-citas").querySelectorAll<HTMLButtonElement>("[data-reprogramar]").forEach(b =>
-                b.addEventListener("click", () => {
-                    const c = citas.find(x => x.id === Number(b.dataset.reprogramar));
-                    if (c) iniciarReprogramacion(c);
-                }));
+            misCitas = await api<Cita[]>("GET", "/api/citas/mias");
+            const vigente = (c: Cita): boolean => c.estado === "CONFIRMADA" && esFuturo(c.inicio);
+            const orden = [...misCitas].sort((a, b) =>
+                Number(vigente(b)) - Number(vigente(a))
+                || (vigente(a) ? a.inicio.localeCompare(b.inicio) : b.inicio.localeCompare(a.inicio)));
+            $("tabla-citas").innerHTML = orden.length === 0
+                ? `<tr><td colspan="6" class="vacia">Aún no tiene citas. Elija un médico arriba para agendar la primera.</td></tr>`
+                : orden.map(c => `
+                <tr class="${vigente(c) ? "" : "pasada"}">
+                    <td class="fecha"><b class="num">${esc(largo(c.inicio))}</b><span class="num">${hora(c.inicio)}${c.consultorio ? ` · Consultorio ${esc(c.consultorio)}` : ""}</span></td>
+                    <td data-label="Médico"><div class="medico-celda">${esc(c.medicoNombre)}<span>${esc(c.especialidad)}</span></div></td>
+                    <td data-label="Estado">${estadoHtml(c.estado)}${c.reprogramadaDesde ? ` <small class="tenue">reprogramada</small>` : ""}</td>
+                    <td data-label="Motivo">${c.motivo ? esc(c.motivo) : "—"}</td>
+                    <td data-label="Registrada por"><span class="chip-app">${icono("i-servidor")}${esc(c.instancia)}</span></td>
+                    <td class="acciones-celda">${vigente(c) ? `
+                        <button class="pildora borde chica" data-reprogramar="${c.id}" type="button">Reprogramar</button>
+                        <button class="pildora borde chica" data-cancelar="${c.id}" type="button">Cancelar</button>` : ""}</td>
+                </tr>`).join("");
         } catch (e) { aviso(mensajeDe(e), "error"); }
     }
+
+    $("tabla-citas").addEventListener("click", ev => {
+        const el = ev.target as HTMLElement;
+        const rep = el.closest<HTMLButtonElement>("[data-reprogramar]");
+        const can = el.closest<HTMLButtonElement>("[data-cancelar]");
+        const cita = (id: string | undefined): Cita | undefined => misCitas.find(x => x.id === Number(id));
+        if (rep) { const c = cita(rep.dataset.reprogramar); if (c) iniciarReprogramacion(c); }
+        if (can) { const c = cita(can.dataset.cancelar); if (c) pedirCancelar(c); }
+    });
+
+    function pedirCancelar(c: Cita): void {
+        cancelando = c;
+        $("texto-cancelar").textContent =
+            `${largo(c.inicio)} a las ${hora(c.inicio)} con ${c.medicoNombre}. El horario quedará libre para otro paciente.`;
+        dlgCancelar.returnValue = "";
+        dlgCancelar.showModal();
+    }
+    dlgCancelar.addEventListener("close", async () => {
+        const c = cancelando;
+        cancelando = null;
+        if (dlgCancelar.returnValue !== "si" || !c) return;
+        try {
+            await api<Cita>("PATCH", `/api/citas/${c.id}/cancelar`);
+            aviso("Su cita fue cancelada. El horario quedó libre.", "ok");
+            if (reprogramando?.id === c.id) terminarReprogramacion();
+        } catch (e) { aviso(mensajeDe(e), "error"); }
+        await refrescarTodo();
+    });
 
     // ---------- Lista de espera ----------
     async function cargarEsperas(): Promise<void> {
         try {
             const esperas = await api<ListaEspera[]>("GET", "/api/lista-espera/mias");
-            $("seccion-espera").classList.toggle("oculto", esperas.length === 0);
-            $("lista-espera").innerHTML = esperas.map(e => `
-                <li><b>${esc(e.medicoNombre)}</b> · ${esc(fechaLarga(e.fecha + "T12:00:00"))}
-                    <span class="badge ${e.turnosLibres > 0 ? "badge-ok" : ""}">${e.turnosLibres} libres</span>
-                    <button class="btn btn-sec btn-peq" data-salir="${e.id}" type="button">Salir</button></li>`).join("");
-            $("lista-espera").querySelectorAll<HTMLButtonElement>("[data-salir]").forEach(b =>
-                b.addEventListener("click", async () => {
-                    try { await api<void>("DELETE", `/api/lista-espera/${b.dataset.salir}`); await cargarEsperas(); }
-                    catch (e) { aviso(mensajeDe(e), "error"); }
-                }));
+            $("lista-espera").innerHTML = esperas.length === 0
+                ? `<li class="vacio">No está esperando ningún horario. Si un día no le sirve, use «Avisarme si se libera».</li>`
+                : esperas.map(e => `
+                <li>${icono("i-campana")}<span><b>${esc(e.medicoNombre)}</b> · ${esc(largo(alMediodia(e.fecha)))}</span>
+                    <span class="${e.turnosLibres > 0 ? "hay" : "tenue"}">${e.turnosLibres > 0 ? `${e.turnosLibres} libres ahora` : "Sin horarios libres por ahora"}</span>
+                    <button class="pildora borde chica" data-salir="${e.id}" type="button">Salir de la lista</button></li>`).join("");
         } catch (e) { aviso(mensajeDe(e), "error"); }
     }
+    $("lista-espera").addEventListener("click", async ev => {
+        const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-salir]");
+        if (!b) return;
+        try { await api<void>("DELETE", `/api/lista-espera/${b.dataset.salir}`); await cargarEsperas(); }
+        catch (e) { aviso(mensajeDe(e), "error"); }
+    });
 
     $("btn-espera").addEventListener("click", async () => {
-        if (!medicoActual || !filtroFecha.value) { aviso("Elija una fecha para la lista de espera.", "info"); return; }
+        if (!medicoActual || !diaElegido) return;
         try {
-            await api<ListaEspera>("POST", "/api/lista-espera", { medicoId: medicoActual.id, fecha: filtroFecha.value });
-            aviso("Listo: le avisaremos si se libera un turno ese día.", "ok");
+            await api<ListaEspera>("POST", "/api/lista-espera", { medicoId: medicoActual.id, fecha: diaElegido });
+            aviso(`Listo. Le avisaremos si se libera un horario el ${fechaLarga(alMediodia(diaElegido))}.`, "ok");
             await cargarEsperas();
         } catch (e) { aviso(mensajeDe(e), "error"); }
     });
 
-    // ---------- Notificaciones ----------
+    // ---------- Avisos (campana) ----------
     let noLeidasPrevias = -1;
     async function cargarNotificaciones(): Promise<void> {
         try {
             const n = await api<Notificaciones>("GET", "/api/notificaciones");
-            const campana = $("btn-notif");
-            campana.classList.remove("oculto");
+            $("btn-notif").classList.remove("oculto");
             $("notif-count").textContent = n.noLeidas > 0 ? String(n.noLeidas) : "";
             $("notif-count").classList.toggle("oculto", n.noLeidas === 0);
             $("panel-notif-lista").innerHTML = n.items.length === 0
-                ? `<p class="tenue">Sin avisos.</p>`
-                : n.items.map(i => `<div class="notif ${i.leida ? "" : "nueva"}"><p>${esc(i.mensaje)}</p>
-                    <small class="tenue">${esc(fecha(i.creadaEn))} · ${hora(i.creadaEn)}</small></div>`).join("");
-            if (noLeidasPrevias >= 0 && n.noLeidas > noLeidasPrevias && n.items[0]) {
-                aviso(n.items[0].mensaje, "info");
-            }
+                ? `<p class="vacio-pop">No tiene avisos.</p>`
+                : n.items.map(i => `<div class="aviso-item${i.leida ? "" : " nuevo"}">${icono("i-campana")}<div>
+                    <p>${esc(i.mensaje)}</p><time>${esc(fecha(i.creadaEn))} · ${hora(i.creadaEn)}</time></div></div>`).join("");
+            if (noLeidasPrevias >= 0 && n.noLeidas > noLeidasPrevias && n.items[0]) aviso(n.items[0].mensaje, "info");
             noLeidasPrevias = n.noLeidas;
         } catch { /* silencioso */ }
     }
-    $("btn-notif").addEventListener("click", () => $("panel-notif").classList.toggle("oculto"));
+    const campana = $("btn-notif");
+    const panelNotif = $("panel-notif");
+    const mostrarPanel = (ver: boolean): void => {
+        panelNotif.classList.toggle("oculto", !ver);
+        campana.setAttribute("aria-expanded", String(ver));
+    };
+    campana.addEventListener("click", ev => { ev.stopPropagation(); mostrarPanel(panelNotif.classList.contains("oculto")); });
+    document.addEventListener("click", ev => {
+        if (!panelNotif.classList.contains("oculto") && !panelNotif.contains(ev.target as Node)) mostrarPanel(false);
+    });
+    document.addEventListener("keydown", ev => {
+        if (ev.key === "Escape" && !panelNotif.classList.contains("oculto")) { mostrarPanel(false); campana.focus(); }
+    });
     $("btn-leidas").addEventListener("click", async () => {
         try { await api<void>("PATCH", "/api/notificaciones/leidas"); await cargarNotificaciones(); }
         catch (e) { aviso(mensajeDe(e), "error"); }
     });
 
+    // Sección activa en la barra
+    const enlaces = document.querySelectorAll<HTMLAnchorElement>(".nav a");
+    enlaces.forEach(a => a.addEventListener("click", () =>
+        enlaces.forEach(x => x === a ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"))));
+
     async function refrescarTodo(): Promise<void> {
-        await Promise.all([cargarMedicos(), cargarTurnos(), cargarCitas(), cargarEsperas()]);
+        await Promise.all([cargarMedicos(), cargarCitas(), cargarEsperas()]);
+        await cargarTurnos();
     }
 
-    filtroFecha.addEventListener("change", () => void cargarTurnos());
-    $("btn-limpiar-fecha").addEventListener("click", () => { filtroFecha.value = ""; void cargarTurnos(); });
     $("btn-refrescar").addEventListener("click", () => void cargarCitas());
-    void refrescarTodo();
+    void (async () => {
+        await Promise.all([cargarMedicos(), cargarCitas(), cargarEsperas()]);
+        const primero = medicos.find(m => m.turnosDisponibles > 0) ?? medicos[0];
+        if (primero && !medicoActual) elegirMedico(primero.id, false);
+    })();
     void cargarNotificaciones();
     // Agenda "en vivo": los turnos que otro paciente toma desaparecen solos
     cadaCierto(5000, async () => { if (!dialogo.open) await cargarTurnos(); });
@@ -526,7 +755,7 @@ function paginaAdmin(): void {
             $("monitor").innerHTML = lista.map(i => `
                 <div class="instancia ${i.estado === "ACTIVA" ? "viva" : "caida"}">
                     <div class="instancia-cab"><span class="punto"></span><h3>${esc(i.id)}</h3>
-                        <span class="estado ${i.estado === "ACTIVA" ? "estado-confirmada" : "estado-cancelada-fuerte"}">${i.estado === "ACTIVA" ? "ACTIVA" : "SIN RESPUESTA"}</span></div>
+                        <span class="estado ${i.estado === "ACTIVA" ? "estado-activa" : "estado-cancelada-fuerte"}">${i.estado === "ACTIVA" ? "ACTIVA" : "SIN RESPUESTA"}</span></div>
                     <p>Último latido: <b>hace ${i.segundosDesdeLatido.toFixed(1)} s</b></p>
                     <p>${i.estado === "ACTIVA" ? `En línea desde hace <b>${duracion(i.segundosActiva)}</b>` : "Nginx la retiró del balanceo"}</p>
                     <p>Solicitudes atendidas: <b>${i.solicitudes.toLocaleString("es-EC")}</b></p>

@@ -150,6 +150,19 @@ function aviso(mensaje: string, tipo: "ok" | "error" | "info" = "info"): void {
     setTimeout(() => div.remove(), 6500);
 }
 
+/** "viernes, 4 de diciembre" -> "Viernes, 4 de diciembre" (solo la primera letra). */
+const capitalizar = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * Aplica el ancho de cada barra desde JavaScript. La CSP (style-src 'self') bloquea
+ * los atributos style="" escritos en el HTML, pero permite asignar element.style.
+ */
+function pintarBarras(contenedor: HTMLElement): void {
+    contenedor.querySelectorAll<HTMLElement>(".barra-valor[data-pct]").forEach(b => {
+        b.style.width = `${Math.min(100, Math.max(0, Number(b.dataset.pct)))}%`;
+    });
+}
+
 const mensajeDe = (e: unknown): string => e instanceof Error ? e.message : String(e);
 
 function exigirSesion(rol: Rol): Usuario | null {
@@ -275,7 +288,7 @@ function paginaPaciente(): void {
     const dialogo = $<HTMLDialogElement>("dialogo-reserva");
     const dlgCancelar = $<HTMLDialogElement>("dialogo-cancelar");
 
-    const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+    const cap = capitalizar;
     const fmtCorto = new Intl.DateTimeFormat("es-EC", { weekday: "short", day: "numeric" });
     const fmtMes = new Intl.DateTimeFormat("es-EC", { month: "long" });
     const corto = (d: Date): string => cap(fmtCorto.format(d).replace(".", ""));
@@ -678,7 +691,7 @@ function paginaMedico(): void {
         try {
             const items = await api<AgendaItem[]>("GET", `/api/medico/agenda?fecha=${fechaAgenda.value}`);
             const cuenta = (f: (i: AgendaItem) => boolean): number => items.filter(f).length;
-            $("titulo-dia").textContent = fechaLarga(`${fechaAgenda.value}T12:00:00`);
+            $("titulo-dia").textContent = capitalizar(fechaLarga(`${fechaAgenda.value}T12:00:00`));
             $("resumen-agenda").innerHTML =
                 `<span class="badge">${items.length} turnos</span>` +
                 `<span class="badge badge-ok">${cuenta(i => i.estadoCita === "CONFIRMADA")} confirmadas</span>` +
@@ -773,8 +786,9 @@ function paginaAdmin(): void {
         const total = instanciasVistas.length || 1;
         $("balanceo").innerHTML = Object.keys(conteo).sort().map(k => `
             <div class="barra-fila"><span>${esc(k)}</span>
-            <div class="barra-fondo"><div class="barra-valor" style="width:${(conteo[k] / total * 100).toFixed(0)}%"></div></div>
+            <div class="barra-fondo"><div class="barra-valor" data-pct="${(conteo[k] / total * 100).toFixed(0)}"></div></div>
             <span>${conteo[k]}</span></div>`).join("");
+        pintarBarras($("balanceo"));
     }
 
     async function cargarResumen(): Promise<void> {
@@ -793,8 +807,9 @@ function paginaAdmin(): void {
             const max = Math.max(1, ...Object.values(pi));
             $("citas-instancia").innerHTML = Object.keys(pi).map(k => `
                 <div class="barra-fila"><span>${esc(k)}</span>
-                <div class="barra-fondo"><div class="barra-valor" style="width:${(pi[k] / max * 100).toFixed(0)}%"></div></div>
+                <div class="barra-fondo"><div class="barra-valor" data-pct="${(pi[k] / max * 100).toFixed(0)}"></div></div>
                 <span>${pi[k]}</span></div>`).join("");
+            pintarBarras($("citas-instancia"));
         } catch { /* el monitor ya muestra el estado */ }
     }
 

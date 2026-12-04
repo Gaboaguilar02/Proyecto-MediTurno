@@ -415,7 +415,7 @@ tr.cancelada td { color: var(--tenue); }
 
 .barra-fila { display: grid; grid-template-columns: 90px 1fr 50px; gap: .6rem; align-items: center; margin: .35rem 0; font-size: .9rem; }
 .barra-fondo { background: var(--fondo); border-radius: 6px; height: 14px; overflow: hidden; }
-.barra-valor { background: var(--azul); height: 100%; border-radius: 6px; transition: width .4s; }
+.barra-valor { background: var(--azul); height: 100%; width: 0; border-radius: 6px; transition: width .4s; }
 
 .grid-kpi { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .8rem; margin-bottom: 1.2rem; }
 .kpi { border: 1px solid var(--borde); border-radius: 14px; padding: .8rem 1rem; display: grid; }

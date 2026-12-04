@@ -419,7 +419,6 @@ function paginaPaciente() {
             const libres = m.turnosDisponibles;
             return `
             <article class="medico"${medicoActual?.id === m.id ? ` aria-current="true"` : ""}>
-                <span class="elegido">Elegido</span>
                 <div class="cara">
                     <div class="avatar" aria-hidden="true">${esc(iniciales(m.nombre))}</div>
                     <p class="especialidad">${esc(m.especialidad)}</p>
@@ -668,7 +667,7 @@ function paginaPaciente() {
                     <td data-label="Médico"><div class="medico-celda">${esc(c.medicoNombre)}<span>${esc(c.especialidad)}</span></div></td>
                     <td data-label="Estado">${estadoHtml(c.estado)}${c.reprogramadaDesde ? ` <small class="tenue">reprogramada</small>` : ""}</td>
                     <td data-label="Motivo">${c.motivo ? esc(c.motivo) : "—"}</td>
-                    <td data-label="Registrada por"><span class="chip-app">${icono("i-servidor")}${esc(c.instancia)}</span></td>
+                    <td data-label="Registrada por"><span class="chip-app">${esc(c.instancia)}</span></td>
                     <td class="acciones-celda">${vigente(c) ? `
                         <button class="pildora borde chica" data-reprogramar="${c.id}" type="button">Reprogramar</button>
                         <button class="pildora borde chica" data-cancelar="${c.id}" type="button">Cancelar</button>` : ""}</td>
@@ -869,7 +868,8 @@ function paginaMedico() {
     }
     function renderAgenda() {
         const cuenta = (e) => items.filter(i => estadoDe(i) === e).length;
-        pintar("resumen-agenda", items.length === 0 ? "" : LEYENDA.map(([e, et]) => `<span class="leyenda"><i class="seg ${e.toLowerCase()}"></i><b class="num">${cuenta(e)}</b> ${et}</span>`).join(""));
+        // Solo los estados que tienen turnos: una fila de ceros no dice nada
+        pintar("resumen-agenda", items.length === 0 ? "" : LEYENDA.filter(([e]) => cuenta(e) > 0).map(([e, et]) => `<span class="leyenda"><i class="seg ${e.toLowerCase()}"></i><b class="num">${cuenta(e)}</b> ${et}</span>`).join(""));
         // El día de un vistazo: un segmento por turno, en orden
         pintar("linea-dia", items.length === 0 ? "" :
             `<div class="segmentos">${items.map(i => `<span class="seg ${estadoDe(i).toLowerCase()}"></span>`).join("")}</div>` +
@@ -1009,9 +1009,8 @@ function paginaAdmin() {
                 return `
                 <article class="replica ${viva ? "viva" : "caida"}">
                     <div class="replica-cab">
-                        <span class="latido" aria-hidden="true"></span>
                         <h3>${esc(i.id)}</h3>
-                        <span class="estado ${viva ? "estado-activa" : "estado-cancelada-fuerte"}">${viva ? "Activa" : "Sin respuesta"}</span>
+                        <span class="replica-estado">${viva ? "Activa" : "Sin respuesta"}</span>
                     </div>
                     <dl>
                         <div><dt>Último latido</dt><dd>hace ${i.segundosDesdeLatido.toFixed(1)} s</dd></div>
@@ -1023,17 +1022,17 @@ function paginaAdmin() {
             }).join("") || `<p class="vacio">Aún no hay réplicas registradas.</p>`;
             const todas = lista.length > 0 && activas === lista.length;
             const resumen = $("resumen-replicas");
-            resumen.className = `pastilla ${todas ? "ok" : "mal"}`;
-            resumen.innerHTML = `${icono("i-servidor")}${activas} de ${lista.length} réplicas activas`;
+            resumen.className = todas ? "" : "mal";
+            resumen.textContent = `${activas} de ${lista.length} réplicas activas`;
             const bd = $("estado-bd");
-            bd.className = "pastilla ok";
-            bd.innerHTML = `${icono("i-base")}PostgreSQL respondiendo`;
+            bd.className = "";
+            bd.textContent = "PostgreSQL respondiendo";
         }
         catch (e) {
             const err = e;
             const bd = $("estado-bd");
-            bd.className = "pastilla mal";
-            bd.innerHTML = `${icono("i-alerta")}${err.codigo === "BD_NO_DISPONIBLE" ? "PostgreSQL no disponible" : esc(mensajeDe(e))}`;
+            bd.className = "mal";
+            bd.textContent = err.codigo === "BD_NO_DISPONIBLE" ? "PostgreSQL no disponible" : mensajeDe(e);
         }
         // Distribución observada por este navegador (últimas 60 respuestas)
         const conteo = {};
@@ -1049,7 +1048,7 @@ function paginaAdmin() {
                 + dato("Citas confirmadas", r.confirmadas) + dato("Citas canceladas", r.canceladas)
                 + dato("Atendidas o no asistió", r.atendidas) + dato("En lista de espera", r.en_lista_espera)
                 + dato("Eventos de seguridad (24 h)", r.eventos_seguridad_24h));
-            const cheque = (v, et, siHay) => `<li class="${v === 0 ? "ok" : siHay}">${icono(v === 0 ? "i-check" : "i-alerta")}<b class="num">${v}</b><span>${et}</span></li>`;
+            const cheque = (v, et, siHay) => `<li class="${v === 0 ? "ok" : siHay}"><span>${capitalizar(et)}</span><b class="num">${v}</b></li>`;
             pintar("integridad", cheque(r.turnos_duplicados, "turnos con más de una cita activa", "mal")
                 + cheque(r.citas_superpuestas, "pares de citas superpuestas para un mismo médico", "mal")
                 + cheque(r.cuentas_bloqueadas, "cuentas bloqueadas por fuerza bruta", "alerta"));

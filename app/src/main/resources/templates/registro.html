@@ -1,25 +1,58 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="es">
-<head th:replace="~{fragmentos :: cabecera('Registro')}"></head>
+<head th:replace="~{fragmentos :: cabecera('Crear cuenta')}"></head>
 <body data-pagina="registro">
 <svg th:replace="~{fragmentos :: iconos}"></svg>
-<header th:replace="~{fragmentos :: barra}"></header>
-<main class="centro">
-    <section class="tarjeta tarjeta-auth">
-        <h1>Crear cuenta de paciente</h1>
-        <form id="form-registro" novalidate>
-            <label>Nombre completo <input name="nombre" required minlength="3"></label>
-            <label>Correo electrónico <input type="email" name="email" required autocomplete="username"></label>
-            <label>Teléfono (opcional) <input name="telefono" inputmode="tel"></label>
-            <label>Contraseña <input type="password" name="password" required minlength="8" autocomplete="new-password">
-                <small class="tenue">Mínimo 8 caracteres, con letras y números.</small>
-            </label>
-            <button class="btn" type="submit">Registrarme</button>
-        </form>
-        <p class="mensaje-error" id="error-registro"></p>
-        <p>¿Ya tiene cuenta? <a th:href="@{/login}">Inicie sesión</a></p>
+
+<main class="login">
+    <section class="login-lado">
+        <a class="marca" href="/login" th:href="@{/login}" aria-label="MediTurno, ir a ingresar">
+            <img src="/img/marca/simbolo-blanco.svg" th:src="@{/img/marca/simbolo-blanco.svg}" width="40" height="40" alt="">
+            mediturno
+        </a>
+        <h1>Su cuenta de paciente, lista en un momento.</h1>
+        <ul>
+            <li>Busque médico por especialidad</li>
+            <li>Elija el horario libre que le convenga</li>
+            <li>Cambie o cancele su cita desde su panel</li>
+        </ul>
+    </section>
+
+    <section class="login-form">
+        <div class="login-caja">
+            <h2>Crear cuenta</h2>
+            <p>Complete sus datos para reservar citas.</p>
+            <form id="form-registro" novalidate>
+                <label class="campo"><span>Nombre completo</span>
+                    <input name="nombre" required minlength="3" maxlength="120" autocomplete="name" placeholder="Nombre y apellido">
+                </label>
+                <label class="campo"><span>Correo electrónico</span>
+                    <input type="email" name="email" required maxlength="160" autocomplete="email" inputmode="email"
+                           spellcheck="false" placeholder="nombre@correo.com">
+                </label>
+                <label class="campo"><span>Teléfono <small>(opcional)</small></span>
+                    <input type="tel" name="telefono" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="0991234567">
+                </label>
+                <label class="campo"><span>Contraseña</span>
+                    <span class="clave">
+                        <input type="password" name="password" id="password" required minlength="8" maxlength="72"
+                               autocomplete="new-password" aria-describedby="requisitos-clave">
+                        <button type="button" id="ver-clave" aria-label="Mostrar contraseña" aria-pressed="false">
+                            <svg class="icono" aria-hidden="true"><use href="#i-ojo"/></svg></button>
+                    </span>
+                </label>
+                <ul class="requisitos" id="requisitos-clave">
+                    <li data-req="largo"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg>Al menos 8 caracteres</li>
+                    <li data-req="mezcla"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg>Letras y números</li>
+                </ul>
+                <p class="error-login" id="error-registro" role="alert"></p>
+                <button type="submit" class="pildora" id="btn-registrar">Crear cuenta</button>
+            </form>
+            <p class="registro">¿Ya tiene cuenta? <a th:href="@{/login}">Ingrese aquí</a></p>
+        </div>
     </section>
 </main>
+
 <footer th:replace="~{fragmentos :: pie}"></footer>
 <div th:replace="~{fragmentos :: avisos}"></div>
 </body>

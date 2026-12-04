@@ -1,39 +1,67 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="es">
-<head th:replace="~{fragmentos :: cabecera('Agenda médica')}"></head>
+<head th:replace="~{fragmentos :: cabecera('Mi agenda')}"></head>
 <body data-pagina="medico">
 <svg th:replace="~{fragmentos :: iconos}"></svg>
 <header th:replace="~{fragmentos :: barra}"></header>
-<main class="contenedor">
-    <section class="tarjeta">
-        <div class="fila-titulo">
-            <h2>Mi agenda · <span id="titulo-dia" class="capital"></span></h2>
-            <div class="controles">
-                <button class="btn btn-sec btn-peq" id="dia-anterior" type="button">‹ Anterior</button>
-                <button class="btn btn-sec btn-peq" id="dia-hoy" type="button">Hoy</button>
-                <button class="btn btn-sec btn-peq" id="dia-siguiente" type="button">Siguiente ›</button>
-                <input type="date" id="fecha-agenda">
+
+<main class="pagina">
+    <div class="envoltura">
+        <div class="intro">
+            <div>
+                <h1>Mi agenda</h1>
+                <p class="subtitulo" id="titulo-dia"></p>
+            </div>
+            <div class="navegar-dia" role="group" aria-label="Cambiar de día">
+                <button class="icono-btn" id="dia-anterior" type="button" aria-label="Día anterior">
+                    <svg class="icono" aria-hidden="true"><use href="#i-izq"/></svg></button>
+                <button class="pildora borde chica" id="dia-hoy" type="button">Hoy</button>
+                <button class="icono-btn" id="dia-siguiente" type="button" aria-label="Día siguiente">
+                    <svg class="icono" aria-hidden="true"><use href="#i-der"/></svg></button>
+                <label class="sr" for="fecha-agenda">Ir a una fecha</label>
+                <input type="date" id="fecha-agenda" class="fecha">
             </div>
         </div>
-        <div class="resumen" id="resumen-agenda"></div>
-        <table class="tabla">
-            <thead><tr><th>Horario</th><th>Estado</th><th>Paciente</th><th>Teléfono</th><th>Motivo</th><th></th></tr></thead>
-            <tbody id="tabla-agenda"></tbody>
-        </table>
-    </section>
 
-    <section class="tarjeta">
-        <h2>Publicar nuevos turnos</h2>
-        <p class="tenue small">Si el rango se cruza con turnos ya publicados, PostgreSQL rechaza todo el lote.</p>
-        <form id="form-turnos" class="form-en-linea">
-            <label>Fecha <input type="date" name="fecha" required></label>
-            <label>Desde <input type="time" name="desde" value="18:00" required></label>
-            <label>Hasta <input type="time" name="hasta" value="20:00" required></label>
-            <label>Duración (min) <input type="number" name="duracionMinutos" value="30" min="10" max="120" required></label>
-            <button class="btn" type="submit">Publicar</button>
-        </form>
-    </section>
+        <section class="panel" aria-labelledby="titulo-agenda">
+            <div class="panel-cab agenda-cab">
+                <h2 id="titulo-agenda">Turnos del día</h2>
+                <p class="vivo"><span id="actualizado-agenda">Actualizando…</span></p>
+            </div>
+            <div class="resumen-dia" id="resumen-agenda"></div>
+            <div class="linea-dia" id="linea-dia" aria-hidden="true"></div>
+            <ol class="agenda" id="lista-agenda"></ol>
+        </section>
+
+        <section class="panel" aria-labelledby="titulo-publicar">
+            <h2 id="titulo-publicar">Publicar nuevos turnos</h2>
+            <p class="panel-sub">Los pacientes los ven al instante. Si el rango se cruza con turnos ya publicados, PostgreSQL rechaza todo el lote.</p>
+            <form id="form-turnos" class="form-turnos">
+                <label class="campo"><span>Fecha</span><input type="date" name="fecha" required></label>
+                <label class="campo"><span>Desde</span><input type="time" name="desde" value="18:00" required></label>
+                <label class="campo"><span>Hasta</span><input type="time" name="hasta" value="20:00" required></label>
+                <label class="campo"><span>Duración (min)</span><input type="number" name="duracionMinutos" value="30" min="10" max="120" required></label>
+                <button class="pildora" type="submit" id="btn-publicar">
+                    <svg class="icono" aria-hidden="true"><use href="#i-cal"/></svg>Publicar</button>
+            </form>
+            <p class="nota" id="vista-previa" aria-live="polite"></p>
+        </section>
+    </div>
 </main>
+
+<dialog id="dialogo-cancelar" class="dlg" aria-labelledby="titulo-cancelar">
+    <form method="dialog">
+        <div class="dlg-cuerpo">
+            <h2 id="titulo-cancelar">¿Cancelar la cita de este paciente?</h2>
+            <p id="texto-cancelar"></p>
+        </div>
+        <div class="dlg-acciones">
+            <button class="pildora borde" value="no" type="submit">No, mantenerla</button>
+            <button class="pildora peligro" value="si" type="submit">Sí, cancelar</button>
+        </div>
+    </form>
+</dialog>
+
 <footer th:replace="~{fragmentos :: pie}"></footer>
 <div th:replace="~{fragmentos :: avisos}"></div>
 </body>

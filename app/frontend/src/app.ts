@@ -150,6 +150,92 @@ function aviso(mensaje: string, tipo: "ok" | "error" | "info" = "info"): void {
     setTimeout(() => div.remove(), 6500);
 }
 
+/** "viernes, 4 de diciembre" -> "Viernes, 4 de diciembre" (solo la primera letra). */
+const capitalizar = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * Aplica el ancho de cada barra desde JavaScript. La CSP (style-src 'self') bloquea
+ * los atributos style="" escritos en el HTML, pero permite asignar element.style.
+ */
+function pintarBarras(contenedor: HTMLElement): void {
+    contenedor.querySelectorAll<HTMLElement>(".barra-valor[data-pct]").forEach(b => {
+        b.style.width = `${Math.min(100, Math.max(0, Number(b.dataset.pct)))}%`;
+    });
+}
+
+/** Cambia el HTML solo si cambió: los refrescos periódicos no roban el foco del teclado. */
+function pintar(id: string, html: string): void {
+    const el = $(id);
+    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+
+// ---------------------------------------------------------------------
+// Esqueletos de carga: rayas que laten mientras llegan los datos y,
+// cuando llegan, el contenido real aparece con un fundido suave.
+// ---------------------------------------------------------------------
+type Esqueleto = "tarjetas" | "tabla" | "lineas";
+
+function htmlEsqueleto(tipo: Esqueleto, n: number, columnas: number, etiqueta: string): string {
+    const raya = (c = "") => `<span class="esq-raya${c}"></span>`;
+    const veces = (k: number, f: (i: number) => string) => Array.from({ length: k }, (_, i) => f(i)).join("");
+    if (tipo === "tabla")
+        return veces(n, i => `<tr class="esq-fila">${veces(columnas, j =>
+            `<td>${i === 0 && j === 0 ? `<span class="sr">Cargando…</span>` : ""}${raya()}</td>`)}</tr>`);
+    if (tipo === "tarjetas")
+        return veces(n, i => `<div class="esq-tarjeta" aria-hidden="${i > 0}">${i === 0 ? `<span class="sr">Cargando…</span>` : ""}
+            <span class="esq-circulo"></span>${raya(" larga")}${raya()}${raya(" corta")}</div>`);
+    return veces(n, i => `<${etiqueta} class="esq-linea" aria-hidden="${i > 0}">${i === 0 ? `<span class="sr">Cargando…</span>` : ""}${raya(" larga")}${raya(" corta")}</${etiqueta}>`);
+}
+
+/** Pone esqueletos en los contenedores y revela el contenido la primera vez que cambia. */
+function ponerEsqueletos(lista: [id: string, tipo: Esqueleto, n: number][]): void {
+    const revelar = new MutationObserver(cambios => cambios.forEach(c => {
+        const el = c.target as HTMLElement;
+        if (!el.hasAttribute("data-esq") || el.querySelector(".esq-raya")) return;
+        el.removeAttribute("data-esq");
+        el.removeAttribute("aria-busy");
+        el.classList.add("revela");
+        el.addEventListener("animationend", () => el.classList.remove("revela"), { once: true });
+    }));
+    for (const [id, tipo, n] of lista) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const columnas = el.closest("table")?.querySelectorAll("thead th").length ?? 1;
+        el.innerHTML = htmlEsqueleto(tipo, n, columnas, /^(UL|OL)$/.test(el.tagName) ? "li" : "div");
+        el.setAttribute("data-esq", "");
+        el.setAttribute("aria-busy", "true");
+        revelar.observe(el, { childList: true });
+    }
+}
+
+/** Pestaña de la barra que se desliza hasta la sección activa (aria-current). */
+function pestanaDeslizante(nav: HTMLElement): void {
+    const enlaces = [...nav.querySelectorAll<HTMLAnchorElement>("a")];
+    const pestana = document.createElement("span");
+    pestana.className = "nav-pestana";
+    nav.classList.add("con-pestana");
+    pestana.setAttribute("aria-hidden", "true");
+    nav.prepend(pestana);
+    const activo = () => enlaces.find(a => a.getAttribute("aria-current") === "page") ?? enlaces[0];
+    const mover = (a: HTMLAnchorElement, animar: boolean) => {
+        if (!animar) pestana.style.transition = "none";
+        pestana.style.transform = `translate(${a.offsetLeft}px, ${a.offsetTop}px)`;
+        pestana.style.width = `${a.offsetWidth}px`;
+        pestana.style.height = `${a.offsetHeight}px`;
+        if (!animar) { void pestana.offsetWidth; pestana.style.transition = ""; }
+    };
+    const elegir = (a: HTMLAnchorElement) => {
+        enlaces.forEach(x => x === a ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
+        mover(a, true);
+    };
+    enlaces.forEach(a => a.addEventListener("click", () => elegir(a)));
+    const inicial = enlaces.find(a => a.hash && a.hash === location.hash);
+    if (inicial) enlaces.forEach(x => x === inicial ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
+    requestAnimationFrame(() => mover(activo(), false));
+    document.fonts.ready.then(() => mover(activo(), false));
+    addEventListener("resize", () => mover(activo(), false));
+}
+
 const mensajeDe = (e: unknown): string => e instanceof Error ? e.message : String(e);
 
 function exigirSesion(rol: Rol): Usuario | null {
@@ -157,7 +243,9 @@ function exigirSesion(rol: Rol): Usuario | null {
     if (!u || !Sesion.token()) { location.href = "/login"; return null; }
     if (u.rol !== rol) { irSegunRol(u); return null; }
     const nombresRol: Record<Rol, string> = { PACIENTE: "Paciente", MEDICO: "Médico", ADMIN: "Administración" };
-    $("usuario-actual").innerHTML = `${esc(u.nombre)}<span class="rol">${nombresRol[u.rol]}</span>`;
+    const etiquetaRol = nombresRol[u.rol];
+    // "Administración Consultorio" ya dice el rol: no repetirlo debajo
+    $("usuario-actual").innerHTML = `${esc(u.nombre)}${u.nombre.includes(etiquetaRol) ? "" : `<span class="rol">${etiquetaRol}</span>`}`;
     $("usuario-ini").textContent = iniciales(u.nombre);
     const salir = $("btn-salir");
     salir.classList.remove("oculto");
@@ -171,6 +259,16 @@ function irSegunRol(u: Usuario): void {
 
 function datosFormulario(form: HTMLFormElement): Record<string, string> {
     return Object.fromEntries(new FormData(form).entries()) as Record<string, string>;
+}
+
+/** Botón del ojo: muestra u oculta la contraseña. */
+function alternarClave(clave: HTMLInputElement, boton: HTMLButtonElement): void {
+    boton.addEventListener("click", () => {
+        const ver = clave.type === "password";
+        clave.type = ver ? "text" : "password";
+        boton.setAttribute("aria-pressed", String(ver));
+        boton.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
+    });
 }
 
 /** Ejecuta una tarea periódica solo si la pestaña está visible. */
@@ -211,13 +309,7 @@ function paginaLogin(): void {
         }
     });
 
-    const verClave = $<HTMLButtonElement>("ver-clave");
-    verClave.addEventListener("click", () => {
-        const ver = clave.type === "password";
-        clave.type = ver ? "text" : "password";
-        verClave.setAttribute("aria-pressed", String(ver));
-        verClave.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
-    });
+    alternarClave(clave, $<HTMLButtonElement>("ver-clave"));
 
     // Cuentas de demostración: completan correo y contraseña
     const claveDemo = document.querySelector<HTMLElement>(".demos")?.dataset.clave ?? "";
@@ -235,16 +327,65 @@ function paginaLogin(): void {
 // Página: registro
 // ---------------------------------------------------------------------
 function paginaRegistro(): void {
+    const u = Sesion.usuario();
+    if (u && Sesion.token()) { irSegunRol(u); return; }
     const form = $<HTMLFormElement>("form-registro");
+    const campo = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+    const nombre = campo("nombre"), email = campo("email"), telefono = campo("telefono"), clave = campo("password");
+    const boton = $<HTMLButtonElement>("btn-registrar");
+    const error = $("error-registro");
+    alternarClave(clave, $<HTMLButtonElement>("ver-clave"));
+
+    // Mismas reglas que valida el servidor (RegistroRequest)
+    const largoOk = () => clave.value.length >= 8 && clave.value.length <= 72;
+    const mezclaOk = () => /[A-Za-z]/.test(clave.value) && /\d/.test(clave.value);
+    const requisitos = document.querySelectorAll<HTMLElement>("[data-req]");
+    const pintarRequisitos = () => requisitos.forEach(li => {
+        li.dataset.ok = String(li.dataset.req === "largo" ? largoOk() : mezclaOk());
+    });
+    clave.addEventListener("input", pintarRequisitos);
+
+    /** Primer problema del formulario, con el campo que hay que corregir. */
+    function problema(): [string, HTMLInputElement] | null {
+        if (nombre.value.trim().length < 3) return ["Escriba su nombre completo.", nombre];
+        if (!email.value.trim()) return ["Escriba su correo electrónico.", email];
+        if (!email.validity.valid) return ["Revise el correo: debe tener la forma nombre@correo.com.", email];
+        if (telefono.value.trim() && !/^[0-9+ ]{7,20}$/.test(telefono.value.trim()))
+            return ["El teléfono solo puede tener números, entre 7 y 20 dígitos.", telefono];
+        if (!largoOk() || !mezclaOk()) return ["La contraseña necesita al menos 8 caracteres, con letras y números.", clave];
+        return null;
+    }
+
+    form.addEventListener("input", ev => {
+        (ev.target as HTMLElement).removeAttribute("aria-invalid");
+        if (error.textContent) error.textContent = "";
+    });
+
     form.addEventListener("submit", async ev => {
         ev.preventDefault();
-        $("error-registro").textContent = "";
+        error.textContent = "";
+        const p = problema();
+        if (p) {
+            error.textContent = p[0];
+            p[1].setAttribute("aria-invalid", "true");
+            p[1].focus();
+            pintarRequisitos();
+            return;
+        }
+        boton.disabled = true;
+        boton.textContent = "Creando cuenta…";
         try {
-            const t = await api<TokenResponse>("POST", "/api/auth/registro", datosFormulario(form));
+            const datos = datosFormulario(form);
+            datos.nombre = datos.nombre.trim();
+            datos.email = datos.email.trim();
+            datos.telefono = datos.telefono.trim();
+            const t = await api<TokenResponse>("POST", "/api/auth/registro", datos);
             Sesion.guardar(t);
             irSegunRol(t.usuario);
         } catch (e) {
-            $("error-registro").textContent = mensajeDe(e);
+            error.textContent = mensajeDe(e);
+            boton.disabled = false;
+            boton.textContent = "Crear cuenta";
         }
     });
 }
@@ -256,6 +397,7 @@ type Casilla = { id: number; inicio: string; tipo: "libre" | "mia" | "recien"; e
 
 function paginaPaciente(): void {
     if (!exigirSesion("PACIENTE")) return;
+    ponerEsqueletos([["lista-medicos", "tarjetas", 4], ["tabla-citas", "tabla", 3], ["lista-espera", "lineas", 2]]);
     let medicos: Medico[] = [];
     let proximo = new Map<number, string>();      // médico -> inicio de su próximo turno libre
     let filtro = "Todas";
@@ -275,7 +417,7 @@ function paginaPaciente(): void {
     const dialogo = $<HTMLDialogElement>("dialogo-reserva");
     const dlgCancelar = $<HTMLDialogElement>("dialogo-cancelar");
 
-    const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+    const cap = capitalizar;
     const fmtCorto = new Intl.DateTimeFormat("es-EC", { weekday: "short", day: "numeric" });
     const fmtMes = new Intl.DateTimeFormat("es-EC", { month: "long" });
     const corto = (d: Date): string => cap(fmtCorto.format(d).replace(".", ""));
@@ -307,7 +449,6 @@ function paginaPaciente(): void {
             const libres = m.turnosDisponibles;
             return `
             <article class="medico"${medicoActual?.id === m.id ? ` aria-current="true"` : ""}>
-                <span class="elegido">Elegido</span>
                 <div class="cara">
                     <div class="avatar" aria-hidden="true">${esc(iniciales(m.nombre))}</div>
                     <p class="especialidad">${esc(m.especialidad)}</p>
@@ -539,7 +680,7 @@ function paginaPaciente(): void {
                     <td data-label="Médico"><div class="medico-celda">${esc(c.medicoNombre)}<span>${esc(c.especialidad)}</span></div></td>
                     <td data-label="Estado">${estadoHtml(c.estado)}${c.reprogramadaDesde ? ` <small class="tenue">reprogramada</small>` : ""}</td>
                     <td data-label="Motivo">${c.motivo ? esc(c.motivo) : "—"}</td>
-                    <td data-label="Registrada por"><span class="chip-app">${icono("i-servidor")}${esc(c.instancia)}</span></td>
+                    <td data-label="Registrada por"><span class="chip-app">${esc(c.instancia)}</span></td>
                     <td class="acciones-celda">${vigente(c) ? `
                         <button class="pildora borde chica" data-reprogramar="${c.id}" type="button">Reprogramar</button>
                         <button class="pildora borde chica" data-cancelar="${c.id}" type="button">Cancelar</button>` : ""}</td>
@@ -637,10 +778,9 @@ function paginaPaciente(): void {
         catch (e) { aviso(mensajeDe(e), "error"); }
     });
 
-    // Sección activa en la barra
-    const enlaces = document.querySelectorAll<HTMLAnchorElement>(".nav a");
-    enlaces.forEach(a => a.addEventListener("click", () =>
-        enlaces.forEach(x => x === a ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"))));
+    // Sección activa en la barra: la pestaña se desliza hasta ella
+    const nav = document.querySelector<HTMLElement>(".nav");
+    if (nav) pestanaDeslizante(nav);
 
     async function refrescarTodo(): Promise<void> {
         await Promise.all([cargarMedicos(), cargarCitas(), cargarEsperas()]);
@@ -664,10 +804,20 @@ function paginaPaciente(): void {
 // ---------------------------------------------------------------------
 function paginaMedico(): void {
     if (!exigirSesion("MEDICO")) return;
+    ponerEsqueletos([["lista-agenda", "lineas", 6]]);
     const fechaAgenda = $<HTMLInputElement>("fecha-agenda");
     fechaAgenda.value = hoyIso();
     const formTurnos = $<HTMLFormElement>("form-turnos");
     (formTurnos.elements.namedItem("fecha") as HTMLInputElement).value = hoyIso(1);
+    const dlgCancelar = $<HTMLDialogElement>("dialogo-cancelar");
+    let items: AgendaItem[] = [];
+    let cancelando: AgendaItem | null = null;
+
+    const estadoDe = (i: AgendaItem): string => i.estadoCita ?? (i.bloqueado ? "BLOQUEADO" : "LIBRE");
+    const LEYENDA: [string, string][] = [
+        ["CONFIRMADA", "confirmadas"], ["ATENDIDA", "atendidas"], ["NO_ASISTIO", "no asistió"],
+        ["LIBRE", "libres"], ["BLOQUEADO", "bloqueados"],
+    ];
 
     async function accion(promesa: Promise<unknown>, ok: string): Promise<void> {
         try { await promesa; aviso(ok, "ok"); } catch (e) { aviso(mensajeDe(e), "error"); }
@@ -675,72 +825,138 @@ function paginaMedico(): void {
     }
 
     async function cargarAgenda(): Promise<void> {
+        const dia = fechaAgenda.value;
+        if (!dia) return;
         try {
-            const items = await api<AgendaItem[]>("GET", `/api/medico/agenda?fecha=${fechaAgenda.value}`);
-            const cuenta = (f: (i: AgendaItem) => boolean): number => items.filter(f).length;
-            $("titulo-dia").textContent = fechaLarga(`${fechaAgenda.value}T12:00:00`);
-            $("resumen-agenda").innerHTML =
-                `<span class="badge">${items.length} turnos</span>` +
-                `<span class="badge badge-ok">${cuenta(i => i.estadoCita === "CONFIRMADA")} confirmadas</span>` +
-                `<span class="badge">${cuenta(i => i.estadoCita === "ATENDIDA")} atendidas</span>` +
-                `<span class="badge">${cuenta(i => !i.ocupado && !i.bloqueado)} libres</span>` +
-                `<span class="badge">${cuenta(i => i.bloqueado)} bloqueados</span>`;
-            $("tabla-agenda").innerHTML = items.length === 0
-                ? `<tr><td colspan="6" class="tenue">No hay turnos publicados para este día.</td></tr>`
-                : items.map(i => {
-                    const estado = i.estadoCita ?? (i.bloqueado ? "BLOQUEADO" : "LIBRE");
-                    let botones = "";
-                    if (i.estadoCita === "CONFIRMADA" && !esFuturo(i.inicio)) {
-                        botones = `<button class="btn btn-peq" data-atencion="ATENDIDA" data-cita="${i.citaId}" type="button">Atendida</button>
-                                   <button class="btn btn-sec btn-peq" data-atencion="NO_ASISTIO" data-cita="${i.citaId}" type="button">No asistió</button>`;
-                    } else if (i.estadoCita === "CONFIRMADA") {
-                        botones = `<button class="btn btn-peligro btn-peq" data-cancelar="${i.citaId}" type="button">Cancelar cita</button>`;
-                    } else if (!i.ocupado && esFuturo(i.inicio)) {
-                        botones = `<button class="btn btn-sec btn-peq" data-bloqueo="${i.bloqueado ? "false" : "true"}" data-turno="${i.turnoId}" type="button">${i.bloqueado ? "Desbloquear" : "Bloquear"}</button>`;
-                    }
-                    return `
-                <tr class="${i.bloqueado ? "cancelada" : ""}">
-                    <td>${hora(i.inicio)} – ${hora(i.fin)}</td>
-                    <td>${estadoHtml(estado)}</td>
-                    <td>${esc(i.pacienteNombre)}</td>
-                    <td>${esc(i.pacienteTelefono)}</td>
-                    <td>${esc(i.motivo)}</td>
-                    <td class="acciones-celda">${botones}</td>
-                </tr>`; }).join("");
-            const tabla = $("tabla-agenda");
-            tabla.querySelectorAll<HTMLButtonElement>("[data-cancelar]").forEach(b =>
-                b.addEventListener("click", () => {
-                    if (!confirm("¿Cancelar la cita de este paciente? Se avisará a la lista de espera.")) return;
-                    void accion(api("PATCH", `/api/medico/citas/${b.dataset.cancelar}/cancelar`), "Cita cancelada; el turno quedó libre.");
-                }));
-            tabla.querySelectorAll<HTMLButtonElement>("[data-atencion]").forEach(b =>
-                b.addEventListener("click", () => void accion(
-                    api("PATCH", `/api/medico/citas/${b.dataset.cita}/atencion`, { estado: b.dataset.atencion }),
-                    "Atención registrada.")));
-            tabla.querySelectorAll<HTMLButtonElement>("[data-bloqueo]").forEach(b =>
-                b.addEventListener("click", () => void accion(
-                    api("PATCH", `/api/medico/turnos/${b.dataset.turno}/bloqueo`, { bloqueado: b.dataset.bloqueo === "true" }),
-                    b.dataset.bloqueo === "true" ? "Turno bloqueado." : "Turno disponible de nuevo.")));
+            const datos = await api<AgendaItem[]>("GET", `/api/medico/agenda?fecha=${dia}`);
+            if (dia !== fechaAgenda.value) return;              // cambió de día mientras llegaba
+            items = datos;
+            $("titulo-dia").textContent = capitalizar(fechaLarga(`${dia}T12:00:00`)) + (dia === hoyIso() ? " · hoy" : "");
+            $("actualizado-agenda").textContent = `Actualizado a las ${horaSeg(new Date().toISOString())}`;
+            renderAgenda();
         } catch (e) { aviso(mensajeDe(e), "error"); }
     }
+
+    function renderAgenda(): void {
+        const cuenta = (e: string): number => items.filter(i => estadoDe(i) === e).length;
+        // Solo los estados que tienen turnos: una fila de ceros no dice nada
+        pintar("resumen-agenda", items.length === 0 ? "" : LEYENDA.filter(([e]) => cuenta(e) > 0).map(([e, et]) =>
+            `<span class="leyenda"><i class="seg ${e.toLowerCase()}"></i><b class="num">${cuenta(e)}</b> ${et}</span>`).join(""));
+
+        // El día de un vistazo: un segmento por turno, en orden
+        pintar("linea-dia", items.length === 0 ? "" :
+            `<div class="segmentos">${items.map(i => `<span class="seg ${estadoDe(i).toLowerCase()}"></span>`).join("")}</div>` +
+            `<div class="extremos num"><span>${hora(items[0].inicio)}</span><span>${hora(items[items.length - 1].fin)}</span></div>`);
+
+        const ahora = Date.now();
+        const confirmada = (i: AgendaItem): boolean => i.estadoCita === "CONFIRMADA";
+        const enCurso = items.find(i => confirmada(i) && new Date(i.inicio).getTime() <= ahora && new Date(i.fin).getTime() > ahora);
+        const siguiente = items.find(i => confirmada(i) && new Date(i.inicio).getTime() > ahora);
+
+        const fila = (i: AgendaItem): string => {
+            const e = estadoDe(i);
+            const pasado = !esFuturo(i.fin);
+            const marca = i === enCurso ? "Ahora" : i === siguiente ? "Siguiente" : "";
+            let acciones = "";
+            if (confirmada(i) && !esFuturo(i.inicio)) {
+                acciones = `<button class="pildora chica" data-atencion="ATENDIDA" data-cita="${i.citaId}" type="button">${icono("i-check")}Atendida</button>` +
+                    `<button class="pildora borde chica" data-atencion="NO_ASISTIO" data-cita="${i.citaId}" type="button">No asistió</button>`;
+            } else if (confirmada(i)) {
+                acciones = `<button class="pildora borde chica rojo" data-cancelar="${i.turnoId}" type="button">Cancelar cita</button>`;
+            } else if (!i.ocupado && esFuturo(i.inicio)) {
+                acciones = `<button class="pildora borde chica" data-bloqueo="${!i.bloqueado}" data-turno="${i.turnoId}" type="button">` +
+                    `${icono(i.bloqueado ? "i-abierto" : "i-candado")}${i.bloqueado ? "Desbloquear" : "Bloquear"}</button>`;
+            }
+            const conPaciente = i.pacienteNombre !== null;
+            const titulo = conPaciente ? esc(i.pacienteNombre) : e === "BLOQUEADO" ? "Bloqueado" : "Libre";
+            const datos = conPaciente
+                ? (i.pacienteTelefono ? `<span>${icono("i-telefono")}${esc(i.pacienteTelefono)}</span>` : "") +
+                  (i.motivo ? `<span>${esc(i.motivo)}</span>` : "")
+                : `<span>${e === "BLOQUEADO" ? "No se ofrece a los pacientes" : pasado ? "Nadie lo reservó" : "Disponible para reservar"}</span>`;
+            return `
+            <li class="turno-fila ${e.toLowerCase()}${marca ? " destacado" : ""}${pasado ? " pasado" : ""}">
+                <div class="t-hora num"><b>${hora(i.inicio)}</b><span>${hora(i.fin)}</span></div>
+                <div class="t-cuerpo">
+                    <div class="t-info">
+                        <p class="t-nombre">${e === "BLOQUEADO" ? icono("i-candado") : ""}${titulo}${marca ? `<span class="marca-tiempo">${marca}</span>` : ""}</p>
+                        <p class="t-datos">${datos}</p>
+                    </div>
+                    ${conPaciente ? estadoHtml(e) : ""}
+                    ${acciones ? `<div class="t-acciones">${acciones}</div>` : ""}
+                </div>
+            </li>`;
+        };
+        pintar("lista-agenda", items.length === 0
+            ? `<li class="agenda-vacia">No hay turnos publicados para este día. Puede publicarlos abajo.</li>`
+            : items.map(fila).join(""));
+    }
+
+    $("lista-agenda").addEventListener("click", ev => {
+        const el = ev.target as HTMLElement;
+        const atencion = el.closest<HTMLButtonElement>("[data-atencion]");
+        const cancelar = el.closest<HTMLButtonElement>("[data-cancelar]");
+        const bloqueo = el.closest<HTMLButtonElement>("[data-bloqueo]");
+        if (atencion) {
+            const asistio = atencion.dataset.atencion === "ATENDIDA";
+            void accion(api("PATCH", `/api/medico/citas/${atencion.dataset.cita}/atencion`, { estado: atencion.dataset.atencion }),
+                asistio ? "Cita marcada como atendida." : "Cita marcada como «no asistió».");
+        }
+        if (cancelar) {
+            cancelando = items.find(i => i.turnoId === Number(cancelar.dataset.cancelar)) ?? null;
+            if (!cancelando) return;
+            $("texto-cancelar").textContent = `${cancelando.pacienteNombre ?? "Paciente"} · ${hora(cancelando.inicio)}. ` +
+                "El horario quedará libre y se avisará a quienes esperan un turno ese día.";
+            dlgCancelar.returnValue = "";
+            dlgCancelar.showModal();
+        }
+        if (bloqueo) {
+            const bloquear = bloqueo.dataset.bloqueo === "true";
+            void accion(api("PATCH", `/api/medico/turnos/${bloqueo.dataset.turno}/bloqueo`, { bloqueado: bloquear }),
+                bloquear ? "Turno bloqueado: ya no se ofrece a los pacientes." : "Turno disponible de nuevo.");
+        }
+    });
+    dlgCancelar.addEventListener("close", () => {
+        const c = cancelando;
+        cancelando = null;
+        if (dlgCancelar.returnValue !== "si" || !c?.citaId) return;
+        void accion(api("PATCH", `/api/medico/citas/${c.citaId}/cancelar`), "Cita cancelada; el turno quedó libre.");
+    });
+
+    // ---------- Publicar turnos, con vista previa ----------
+    const minutosDe = (hhmm: string): number => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
+    function vistaPrevia(): void {
+        const d = datosFormulario(formTurnos);
+        const dur = Number(d.duracionMinutos);
+        const rango = d.desde && d.hasta ? minutosDe(d.hasta) - minutosDe(d.desde) : 0;
+        const n = dur > 0 && rango > 0 ? Math.floor(rango / dur) : 0;
+        $("vista-previa").textContent = !d.fecha ? "Elija la fecha."
+            : n === 0 ? "Revise el horario: la hora final debe ser posterior a la inicial y caber al menos un turno."
+            : `Se publicarán ${n} ${n === 1 ? "turno" : "turnos"} de ${dur} min el ${fechaLarga(`${d.fecha}T12:00:00`)}, de ${d.desde} a ${d.hasta}.`;
+    }
+    formTurnos.addEventListener("input", vistaPrevia);
+    vistaPrevia();
 
     formTurnos.addEventListener("submit", async ev => {
         ev.preventDefault();
         const d = datosFormulario(formTurnos);
+        const boton = $<HTMLButtonElement>("btn-publicar");
+        boton.disabled = true;
         try {
             const creados = await api<Turno[]>("POST", "/api/medico/turnos", { ...d, duracionMinutos: Number(d.duracionMinutos) });
-            aviso(`Se publicaron ${creados.length} turnos.`, "ok");
+            aviso(`Se publicaron ${creados.length} turnos para el ${fechaLarga(`${d.fecha}T12:00:00`)}.`, "ok");
             fechaAgenda.value = d.fecha;
             await cargarAgenda();
         } catch (e) { aviso(mensajeDe(e), "error"); }
+        finally { boton.disabled = false; }
     });
 
-    $("dia-anterior").addEventListener("click", () => { fechaAgenda.value = sumarDias(fechaAgenda.value, -1); void cargarAgenda(); });
-    $("dia-siguiente").addEventListener("click", () => { fechaAgenda.value = sumarDias(fechaAgenda.value, 1); void cargarAgenda(); });
-    $("dia-hoy").addEventListener("click", () => { fechaAgenda.value = hoyIso(); void cargarAgenda(); });
+    const irA = (dia: string): void => { fechaAgenda.value = dia; void cargarAgenda(); };
+    $("dia-anterior").addEventListener("click", () => irA(sumarDias(fechaAgenda.value, -1)));
+    $("dia-siguiente").addEventListener("click", () => irA(sumarDias(fechaAgenda.value, 1)));
+    $("dia-hoy").addEventListener("click", () => irA(hoyIso()));
     fechaAgenda.addEventListener("change", () => void cargarAgenda());
     void cargarAgenda();
-    cadaCierto(10000, cargarAgenda);
+    cadaCierto(10000, async () => { if (!dlgCancelar.open) await cargarAgenda(); });
 }
 
 // ---------------------------------------------------------------------
@@ -748,53 +964,71 @@ function paginaMedico(): void {
 // ---------------------------------------------------------------------
 function paginaAdmin(): void {
     if (!exigirSesion("ADMIN")) return;
+    ponerEsqueletos([["monitor", "tarjetas", 3], ["balanceo", "lineas", 3], ["citas-instancia", "lineas", 3],
+        ["integridad", "lineas", 3], ["kpis", "lineas", 4], ["tabla-auditoria", "tabla", 8],
+        ["tabla-cuentas", "tabla", 2], ["tabla-citas-dia", "tabla", 4]]);
+
+    const barras = (datos: [string, number][], base: number): string => datos.map(([k, v]) => `
+        <div class="barra-fila"><span>${esc(k)}</span>
+            <div class="barra-fondo"><div class="barra-valor" data-pct="${(v / base * 100).toFixed(0)}"></div></div>
+            <span class="num">${v}</span></div>`).join("");
 
     async function cargarInstancias(): Promise<void> {
         try {
             const lista = await api<Instancia[]>("GET", "/api/admin/instancias");
-            $("monitor").innerHTML = lista.map(i => `
-                <div class="instancia ${i.estado === "ACTIVA" ? "viva" : "caida"}">
-                    <div class="instancia-cab"><span class="punto"></span><h3>${esc(i.id)}</h3>
-                        <span class="estado ${i.estado === "ACTIVA" ? "estado-activa" : "estado-cancelada-fuerte"}">${i.estado === "ACTIVA" ? "ACTIVA" : "SIN RESPUESTA"}</span></div>
-                    <p>Último latido: <b>hace ${i.segundosDesdeLatido.toFixed(1)} s</b></p>
-                    <p>${i.estado === "ACTIVA" ? `En línea desde hace <b>${duracion(i.segundosActiva)}</b>` : "Nginx la retiró del balanceo"}</p>
-                    <p>Solicitudes atendidas: <b>${i.solicitudes.toLocaleString("es-EC")}</b></p>
-                    <p class="tenue small">contenedor ${esc(i.host ?? "")}</p>
-                </div>`).join("") || `<p class="tenue">Aún no hay instancias registradas.</p>`;
-            $("estado-bd").innerHTML = `<span class="punto verde"></span> PostgreSQL respondiendo`;
+            const activas = lista.filter(i => i.estado === "ACTIVA").length;
+            $("monitor").innerHTML = lista.map(i => {
+                const viva = i.estado === "ACTIVA";
+                return `
+                <article class="replica ${viva ? "viva" : "caida"}">
+                    <div class="replica-cab">
+                        <h3>${esc(i.id)}</h3>
+                        <span class="replica-estado">${viva ? "Activa" : "Sin respuesta"}</span>
+                    </div>
+                    <dl>
+                        <div><dt>Último latido</dt><dd>hace ${i.segundosDesdeLatido.toFixed(1)} s</dd></div>
+                        <div><dt>${viva ? "En línea desde hace" : "Estado"}</dt><dd>${viva ? duracion(i.segundosActiva) : "Nginx la retiró"}</dd></div>
+                        <div><dt>Solicitudes atendidas</dt><dd>${i.solicitudes.toLocaleString("es-EC")}</dd></div>
+                    </dl>
+                    <p class="contenedor-id">contenedor ${esc(i.host ?? "")}</p>
+                </article>`;
+            }).join("") || `<p class="vacio">Aún no hay réplicas registradas.</p>`;
+            const todas = lista.length > 0 && activas === lista.length;
+            const resumen = $("resumen-replicas");
+            resumen.className = todas ? "" : "mal";
+            resumen.textContent = `${activas} de ${lista.length} réplicas activas`;
+            const bd = $("estado-bd");
+            bd.className = "";
+            bd.textContent = "PostgreSQL respondiendo";
         } catch (e) {
             const err = e as ApiError;
-            $("estado-bd").innerHTML = err.codigo === "BD_NO_DISPONIBLE"
-                ? `<span class="punto rojo"></span> PostgreSQL NO disponible` : `<span class="punto rojo"></span> ${esc(mensajeDe(e))}`;
+            const bd = $("estado-bd");
+            bd.className = "mal";
+            bd.textContent = err.codigo === "BD_NO_DISPONIBLE" ? "PostgreSQL no disponible" : mensajeDe(e);
         }
         // Distribución observada por este navegador (últimas 60 respuestas)
         const conteo: Record<string, number> = {};
         instanciasVistas.forEach(x => { conteo[x] = (conteo[x] ?? 0) + 1; });
-        const total = instanciasVistas.length || 1;
-        $("balanceo").innerHTML = Object.keys(conteo).sort().map(k => `
-            <div class="barra-fila"><span>${esc(k)}</span>
-            <div class="barra-fondo"><div class="barra-valor" style="width:${(conteo[k] / total * 100).toFixed(0)}%"></div></div>
-            <span>${conteo[k]}</span></div>`).join("");
+        pintar("balanceo", barras(Object.keys(conteo).sort().map(k => [k, conteo[k]]), instanciasVistas.length || 1));
+        pintarBarras($("balanceo"));
     }
 
     async function cargarResumen(): Promise<void> {
         try {
             const r = await api<Resumen>("GET", "/api/admin/resumen");
-            const kpi = (v: number, et: string): string => `<div class="kpi"><b>${v.toLocaleString("es-EC")}</b><span>${et}</span></div>`;
-            $("kpis").innerHTML = kpi(r.pacientes, "pacientes") + kpi(r.medicos, "médicos") + kpi(r.turnos_libres, "turnos libres")
-                + kpi(r.confirmadas, "citas confirmadas") + kpi(r.canceladas, "canceladas") + kpi(r.atendidas, "atendidas / no asistió")
-                + kpi(r.en_lista_espera, "en lista de espera") + kpi(r.eventos_seguridad_24h, "eventos de seguridad (24 h)");
-            const chequeo = (v: number, et: string): string =>
-                `<li class="${v === 0 ? "ok" : "mal"}"><b>${v}</b> ${et} ${v === 0 ? "✔" : "✘"}</li>`;
-            $("integridad").innerHTML = chequeo(r.turnos_duplicados, "turnos con más de una cita activa")
-                + chequeo(r.citas_superpuestas, "pares de citas superpuestas para un mismo médico")
-                + `<li class="${r.cuentas_bloqueadas === 0 ? "ok" : "alerta"}"><b>${r.cuentas_bloqueadas}</b> cuentas bloqueadas por fuerza bruta</li>`;
+            const dato = (et: string, v: number): string => `<div><dt>${et}</dt><dd>${v.toLocaleString("es-EC")}</dd></div>`;
+            pintar("kpis", dato("Pacientes", r.pacientes) + dato("Médicos", r.medicos) + dato("Turnos libres", r.turnos_libres)
+                + dato("Citas confirmadas", r.confirmadas) + dato("Citas canceladas", r.canceladas)
+                + dato("Atendidas o no asistió", r.atendidas) + dato("En lista de espera", r.en_lista_espera)
+                + dato("Eventos de seguridad (24 h)", r.eventos_seguridad_24h));
+            const cheque = (v: number, et: string, siHay: "mal" | "alerta"): string =>
+                `<li class="${v === 0 ? "ok" : siHay}"><span>${capitalizar(et)}</span><b class="num">${v}</b></li>`;
+            pintar("integridad", cheque(r.turnos_duplicados, "turnos con más de una cita activa", "mal")
+                + cheque(r.citas_superpuestas, "pares de citas superpuestas para un mismo médico", "mal")
+                + cheque(r.cuentas_bloqueadas, "cuentas bloqueadas por fuerza bruta", "alerta"));
             const pi = r.citas_por_instancia;
-            const max = Math.max(1, ...Object.values(pi));
-            $("citas-instancia").innerHTML = Object.keys(pi).map(k => `
-                <div class="barra-fila"><span>${esc(k)}</span>
-                <div class="barra-fondo"><div class="barra-valor" style="width:${(pi[k] / max * 100).toFixed(0)}%"></div></div>
-                <span>${pi[k]}</span></div>`).join("");
+            pintar("citas-instancia", barras(Object.keys(pi).sort().map(k => [k, pi[k]]), Math.max(1, ...Object.values(pi))));
+            pintarBarras($("citas-instancia"));
         } catch { /* el monitor ya muestra el estado */ }
     }
 
@@ -802,43 +1036,44 @@ function paginaAdmin(): void {
         const filtro = $<HTMLSelectElement>("filtro-accion").value;
         try {
             const ev = await api<EventoAuditoria[]>("GET", `/api/admin/auditoria?limite=40${filtro ? "&accion=" + filtro : ""}`);
-            $("tabla-auditoria").innerHTML = ev.map(e => `
+            pintar("tabla-auditoria", ev.map(e => `
                 <tr class="ev-${e.accion.toLowerCase()}">
-                    <td>${horaSeg(e.fecha)}</td><td><span class="accion">${esc(e.accion)}</span></td>
+                    <td class="num">${horaSeg(e.fecha)}</td><td><span class="accion">${esc(e.accion)}</span></td>
                     <td>${esc(e.email ?? "—")}</td><td>${esc(e.detalle ?? "")}</td>
-                    <td><span class="chip">${esc(e.instancia)}</span></td><td class="tenue">${esc(e.ip ?? "")}</td>
-                </tr>`).join("") || `<tr><td colspan="6" class="tenue">Sin eventos.</td></tr>`;
+                    <td><span class="chip">${esc(e.instancia)}</span></td><td class="tenue num">${esc(e.ip ?? "")}</td>
+                </tr>`).join("") || `<tr><td colspan="6" class="tenue">Sin eventos.</td></tr>`);
         } catch { /* reintenta en el próximo ciclo */ }
     }
 
     async function cargarCuentas(): Promise<void> {
         try {
             const cuentas = await api<CuentaIntentos[]>("GET", "/api/admin/cuentas");
-            $("tabla-cuentas").innerHTML = cuentas.map(c => {
+            pintar("tabla-cuentas", cuentas.map(c => {
                 const bloqueada = c.bloqueadoHasta !== null && esFuturo(c.bloqueadoHasta);
-                return `<tr><td>${esc(c.nombre)}<br><small class="tenue">${esc(c.email)}</small></td>
-                    <td>${c.intentosFallidos}</td>
-                    <td>${bloqueada ? `<span class="estado estado-cancelada-fuerte">Bloqueada hasta ${hora(c.bloqueadoHasta as string)}</span>` : "Activa"}</td>
-                    <td><button class="btn btn-sec btn-peq" data-desbloquear="${c.id}" type="button">Restablecer</button></td></tr>`;
-            }).join("") || `<tr><td colspan="4" class="tenue">Ninguna cuenta con intentos fallidos.</td></tr>`;
-            $("tabla-cuentas").querySelectorAll<HTMLButtonElement>("[data-desbloquear]").forEach(b =>
-                b.addEventListener("click", async () => {
-                    try { await api<void>("POST", `/api/admin/cuentas/${b.dataset.desbloquear}/desbloquear`); aviso("Cuenta restablecida.", "ok"); }
-                    catch (e) { aviso(mensajeDe(e), "error"); }
-                    await cargarCuentas();
-                }));
+                return `<tr><td>${esc(c.nombre)}<span class="sub">${esc(c.email)}</span></td>
+                    <td class="num">${c.intentosFallidos}</td>
+                    <td>${bloqueada ? `<span class="estado estado-cancelada-fuerte">Bloqueada hasta ${hora(c.bloqueadoHasta as string)}</span>` : `<span class="estado estado-activa">Activa</span>`}</td>
+                    <td class="acciones-celda"><button class="pildora borde chica" data-desbloquear="${c.id}" type="button">Restablecer</button></td></tr>`;
+            }).join("") || `<tr><td colspan="4" class="tenue">Ninguna cuenta con intentos fallidos.</td></tr>`);
         } catch { /* nada */ }
     }
+    $("tabla-cuentas").addEventListener("click", async ev => {
+        const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-desbloquear]");
+        if (!b) return;
+        try { await api<void>("POST", `/api/admin/cuentas/${b.dataset.desbloquear}/desbloquear`); aviso("Cuenta restablecida.", "ok"); }
+        catch (e) { aviso(mensajeDe(e), "error"); }
+        await cargarCuentas();
+    });
 
     const fechaCitas = $<HTMLInputElement>("fecha-citas");
     fechaCitas.value = hoyIso(1);
     async function cargarCitasDia(): Promise<void> {
         try {
             const citas = await api<Cita[]>("GET", `/api/admin/citas?fecha=${fechaCitas.value}`);
-            $("tabla-citas-dia").innerHTML = citas.map(c => `
-                <tr><td>${hora(c.inicio)}</td><td>${esc(c.medicoNombre)}</td><td>${esc(c.pacienteNombre)}</td>
+            pintar("tabla-citas-dia", citas.map(c => `
+                <tr><td class="num">${hora(c.inicio)}</td><td>${esc(c.medicoNombre)}</td><td>${esc(c.pacienteNombre)}</td>
                 <td>${estadoHtml(c.estado)}</td><td><span class="chip">${esc(c.instancia)}</span></td></tr>`).join("")
-                || `<tr><td colspan="5" class="tenue">No hay citas ese día.</td></tr>`;
+                || `<tr><td colspan="5" class="tenue">No hay citas el ${esc(fechaLarga(`${fechaCitas.value}T12:00:00`))}.</td></tr>`);
         } catch (e) { aviso(mensajeDe(e), "error"); }
     }
     fechaCitas.addEventListener("change", () => void cargarCitasDia());

@@ -21,7 +21,7 @@
             <div class="filtros" id="filtros" role="group" aria-label="Filtrar por especialidad"></div>
         </div>
 
-        <div class="medicos" id="lista-medicos"><p class="cargando tenue">Cargando médicos…</p></div>
+        <div class="medicos" id="lista-medicos"></div>
 
         <section class="panel oculto" id="seccion-turnos" aria-labelledby="medico-elegido">
             <div class="panel-cab">
@@ -30,7 +30,7 @@
                     <h2 id="medico-elegido"></h2>
                     <p id="detalle-elegido"></p>
                 </div>
-                <p class="vivo"><span class="punto" aria-hidden="true"></span><span id="actualizado">Actualizando…</span></p>
+                <p class="vivo"><span id="actualizado">Actualizando…</span></p>
             </div>
             <div class="dias" id="lista-dias" role="tablist" aria-label="Días con atención"></div>
             <div id="lista-turnos" role="tabpanel"></div>
@@ -50,7 +50,7 @@
             <table class="tabla suelta">
                 <thead><tr><th scope="col">Fecha y hora</th><th scope="col">Médico</th><th scope="col">Estado</th>
                     <th scope="col">Motivo</th><th scope="col">Registrada por</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead>
-                <tbody id="tabla-citas"><tr><td colspan="6" class="vacia">Cargando…</td></tr></tbody>
+                <tbody id="tabla-citas"></tbody>
             </table>
         </section>
 

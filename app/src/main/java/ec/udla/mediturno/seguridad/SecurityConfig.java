@@ -75,7 +75,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Páginas (las vistas no contienen datos; los datos se piden a la API con el token)
                 .requestMatchers("/", "/login", "/registro", "/paciente", "/medico", "/admin", "/error").permitAll()
-                .requestMatchers("/css/**", "/js/**", "/favicon.ico").permitAll()
+                .requestMatchers("/css/**", "/js/**", "/img/**", "/fonts/**", "/favicon.ico").permitAll()
                 .requestMatchers("/actuator/health", "/api/info").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/registro").permitAll()
                 // Autorización por rol

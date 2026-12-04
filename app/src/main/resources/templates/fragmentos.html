@@ -4,32 +4,72 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${titulo} + ' · MediTurno'">MediTurno</title>
+    <meta name="theme-color" content="#1D4E89">
+    <link rel="icon" type="image/svg+xml" th:href="@{/img/marca/favicon.svg}">
     <link rel="stylesheet" th:href="@{/css/estilos.css}">
     <script type="module" th:src="@{/js/app.js}" defer></script>
 </head>
 <body>
+
+<!-- Iconos: se dibujan una vez y se reutilizan con <use href="#i-..."> -->
+<svg th:fragment="iconos" class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M12 14v4M10 16h4"/></symbol>
+    <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-lugar" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+    <symbol id="i-campana" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-salir" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+    <symbol id="i-refrescar" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-servidor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/></symbol>
+    <symbol id="i-citas" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 13l2 2 4-4"/></symbol>
+    <symbol id="i-cambiar" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol>
+    <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+
+<!-- Barra superior. Con (nav=true) muestra las secciones del paciente. -->
 <header th:fragment="barra" class="barra">
-    <a class="marca" th:href="@{/}"><span class="logo">+</span> MediTurno</a>
-    <div class="barra-derecha">
-        <div class="notif-contenedor">
-            <button id="btn-notif" class="campana oculto" type="button" aria-label="Avisos">
-                Avisos <span id="notif-count" class="contador oculto"></span>
+    <div class="envoltura">
+        <a class="marca" th:href="@{/}" aria-label="MediTurno, inicio">
+            <img src="/img/marca/simbolo-blanco.svg" th:src="@{/img/marca/simbolo-blanco.svg}" width="40" height="40" alt="">
+            mediturno
+        </a>
+        <nav class="nav" aria-label="Secciones" th:if="${nav}">
+            <a href="#inicio" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-cal"/></svg>Agendar cita</a>
+            <a href="#citas"><svg class="icono" aria-hidden="true"><use href="#i-citas"/></svg>Mis citas</a>
+            <a href="#espera"><svg class="icono" aria-hidden="true"><use href="#i-reloj"/></svg>Lista de espera</a>
+        </nav>
+        <div class="barra-der">
+            <button id="btn-notif" class="boton-barra oculto" type="button" aria-expanded="false" aria-controls="panel-notif">
+                <svg class="icono" aria-hidden="true"><use href="#i-campana"/></svg><span class="txt">Avisos</span>
+                <span id="notif-count" class="contador oculto"></span>
             </button>
-            <div id="panel-notif" class="panel-notif oculto">
-                <div class="fila-titulo"><h4>Avisos</h4>
-                    <button id="btn-leidas" class="btn btn-sec btn-peq" type="button">Marcar como leídos</button></div>
-                <div id="panel-notif-lista"></div>
-            </div>
+            <div class="usuario"><span class="mini" id="usuario-ini" aria-hidden="true"></span><span class="quien" id="usuario-actual"></span></div>
+            <button id="btn-salir" class="boton-barra oculto" type="button">
+                <svg class="icono" aria-hidden="true"><use href="#i-salir"/></svg><span class="txt">Salir</span>
+            </button>
         </div>
-        <span id="usuario-actual" class="usuario"></span>
-        <button id="btn-salir" class="btn btn-sec btn-peq oculto" type="button">Cerrar sesión</button>
     </div>
+    <section id="panel-notif" class="avisos-pop oculto" aria-label="Avisos">
+        <header><h2>Avisos</h2>
+            <button id="btn-leidas" class="pildora borde chica" type="button">Marcar como leídos</button></header>
+        <div id="panel-notif-lista"></div>
+    </section>
 </header>
+
+<!-- Pie: qué réplica generó la página y cuál respondió la última llamada -->
 <footer th:fragment="pie" class="pie">
-    <span>Página generada por <b class="chip" th:text="${instancia}">app1</b></span>
-    <span>Última respuesta de la API: <b id="ultima-instancia" class="chip">—</b></span>
-    <span class="tenue">Nginx · Spring Boot ×3 · PostgreSQL · HTTPS + JWT</span>
+    <div class="envoltura">
+        <span>Página generada por
+            <span class="chip-app"><svg class="icono" aria-hidden="true"><use href="#i-servidor"/></svg><span th:text="${instancia}">app1</span></span></span>
+        <span>Última respuesta del servidor
+            <span class="chip-app" id="chip-ultima"><svg class="icono" aria-hidden="true"><use href="#i-servidor"/></svg><span id="ultima-instancia">—</span></span></span>
+        <span class="tecnologia">Nginx · Spring Boot ×3 · PostgreSQL · HTTPS + JWT</span>
+    </div>
 </footer>
+
 <div th:fragment="avisos" id="avisos" class="avisos" aria-live="polite"></div>
 </body>
 </html>

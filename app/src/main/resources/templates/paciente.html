@@ -1,58 +1,92 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="es">
-<head th:replace="~{fragmentos :: cabecera('Mis citas')}"></head>
-<body data-pagina="paciente">
-<header th:replace="~{fragmentos :: barra}"></header>
-<main class="contenedor">
-    <div id="banner-reprogramar" class="banner oculto">
-        <span id="texto-reprogramar"></span>
-        <button class="btn btn-sec btn-peq" id="btn-cancelar-reprogramar" type="button">Cancelar reprogramación</button>
-    </div>
+<head th:replace="~{fragmentos :: cabecera('Agende su cita')}"></head>
+<body data-pagina="paciente" class="con-nav">
+<svg th:replace="~{fragmentos :: iconos}"></svg>
+<header th:replace="~{fragmentos :: barra(nav=true)}"></header>
 
-    <section class="tarjeta">
-        <h2>1. Elija un médico</h2>
-        <div id="lista-medicos" class="grid-medicos"><p class="tenue">Cargando médicos…</p></div>
-    </section>
+<main class="pagina" id="inicio">
+    <div class="envoltura">
+        <div id="banner-reprogramar" class="banner oculto" role="status">
+            <svg class="icono" aria-hidden="true"><use href="#i-cambiar"/></svg>
+            <p id="texto-reprogramar"></p>
+            <button class="pildora borde chica" id="btn-cancelar-reprogramar" type="button">No reprogramar</button>
+        </div>
 
-    <section class="tarjeta oculto" id="seccion-turnos">
-        <div class="fila-titulo">
-            <h2>2. Turnos disponibles · <span id="medico-elegido"></span></h2>
-            <div class="controles">
-                <label class="en-linea">Fecha <input type="date" id="filtro-fecha"></label>
-                <button class="btn btn-sec btn-peq" id="btn-limpiar-fecha" type="button">Todas</button>
-                <button class="btn btn-sec btn-peq" id="btn-espera" type="button" disabled
-                        title="Elija una fecha">Avisarme si se libera un turno</button>
+        <div class="intro">
+            <div>
+                <h1>Agende su cita</h1>
+                <p>Elija un médico y luego un horario libre. Los horarios se actualizan solos.</p>
             </div>
+            <div class="filtros" id="filtros" role="group" aria-label="Filtrar por especialidad"></div>
         </div>
-        <p class="tenue small"><span class="punto verde"></span> Agenda en vivo · <span id="actualizado"></span></p>
-        <div id="lista-turnos" class="grid-turnos"></div>
-    </section>
 
-    <section class="tarjeta">
-        <div class="fila-titulo">
-            <h2>Mis citas</h2>
-            <button class="btn btn-sec btn-peq" id="btn-refrescar" type="button">Actualizar</button>
-        </div>
-        <table class="tabla">
-            <thead><tr><th>Fecha y hora</th><th>Médico</th><th>Estado</th><th>Motivo</th><th>Registrada por</th><th></th></tr></thead>
-            <tbody id="tabla-citas"><tr><td colspan="6" class="tenue">Cargando…</td></tr></tbody>
-        </table>
-    </section>
+        <div class="medicos" id="lista-medicos"><p class="cargando tenue">Cargando médicos…</p></div>
 
-    <section class="tarjeta oculto" id="seccion-espera">
-        <h2>Mis listas de espera</h2>
-        <ul id="lista-espera" class="lista-simple"></ul>
-    </section>
+        <section class="panel oculto" id="seccion-turnos" aria-labelledby="medico-elegido">
+            <div class="panel-cab">
+                <div class="avatar" id="avatar-elegido" aria-hidden="true"></div>
+                <div>
+                    <h2 id="medico-elegido"></h2>
+                    <p id="detalle-elegido"></p>
+                </div>
+                <p class="vivo"><span class="punto" aria-hidden="true"></span><span id="actualizado">Actualizando…</span></p>
+            </div>
+            <div class="dias" id="lista-dias" role="tablist" aria-label="Días con atención"></div>
+            <div id="lista-turnos" role="tabpanel"></div>
+            <div class="espera-cta">
+                <p id="texto-espera">¿No le sirve ningún horario de este día? Le avisamos si se libera uno.</p>
+                <button class="pildora borde" id="btn-espera" type="button">
+                    <svg class="icono" aria-hidden="true"><use href="#i-campana"/></svg>Avisarme si se libera</button>
+            </div>
+        </section>
+
+        <section class="seccion" id="citas" aria-labelledby="titulo-citas">
+            <div class="seccion-cab">
+                <h2 id="titulo-citas">Mis citas</h2>
+                <button class="pildora borde chica" id="btn-refrescar" type="button">
+                    <svg class="icono" aria-hidden="true"><use href="#i-refrescar"/></svg>Actualizar</button>
+            </div>
+            <table class="tabla suelta">
+                <thead><tr><th scope="col">Fecha y hora</th><th scope="col">Médico</th><th scope="col">Estado</th>
+                    <th scope="col">Motivo</th><th scope="col">Registrada por</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead>
+                <tbody id="tabla-citas"><tr><td colspan="6" class="vacia">Cargando…</td></tr></tbody>
+            </table>
+        </section>
+
+        <section class="seccion" id="espera" aria-labelledby="titulo-espera">
+            <div class="seccion-cab"><h2 id="titulo-espera">Lista de espera</h2></div>
+            <ul class="espera-lista" id="lista-espera"></ul>
+        </section>
+    </div>
 </main>
 
-<dialog id="dialogo-reserva" class="dialogo">
+<dialog id="dialogo-reserva" class="dlg" aria-labelledby="titulo-dialogo">
     <form method="dialog" id="form-reserva">
-        <h3 id="titulo-dialogo">Confirmar reserva</h3>
-        <p id="detalle-reserva"></p>
-        <label id="campo-motivo">Motivo de la consulta (opcional) <input name="motivo" maxlength="255"></label>
-        <div class="acciones">
-            <button class="btn btn-sec" value="cancelar" type="submit">Volver</button>
-            <button class="btn" value="confirmar" type="submit" id="btn-confirmar">Reservar cita</button>
+        <div class="dlg-cuerpo">
+            <h2 id="titulo-dialogo">Confirme su cita</h2>
+            <div class="resumen-cita" id="detalle-reserva"></div>
+            <label class="campo" id="campo-motivo"><span>Motivo de la consulta <small>(opcional)</small></span>
+                <input name="motivo" maxlength="255" autocomplete="off" placeholder="Ej.: control anual">
+            </label>
+            <p class="nota oculto" id="nota-reprogramar">Se hace en una sola operación: si el nuevo horario ya no está libre, su cita actual se mantiene.</p>
+        </div>
+        <div class="dlg-acciones">
+            <button class="pildora borde" value="cancelar" type="submit">Volver</button>
+            <button class="pildora" value="confirmar" type="submit" id="btn-confirmar">Confirmar cita</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="dialogo-cancelar" class="dlg" aria-labelledby="titulo-cancelar">
+    <form method="dialog">
+        <div class="dlg-cuerpo">
+            <h2 id="titulo-cancelar">¿Cancelar esta cita?</h2>
+            <p id="texto-cancelar"></p>
+        </div>
+        <div class="dlg-acciones">
+            <button class="pildora borde" value="no" type="submit">No, mantenerla</button>
+            <button class="pildora peligro" value="si" type="submit">Sí, cancelar</button>
         </div>
     </form>
 </dialog>
